@@ -13,6 +13,18 @@ Start the [Commerce API](../backend/README.md) and MongoDB first. Use Python 3.1
 
 Defaults are in .env.example. Copy to .env only to override settings. COMMERCE_URL must include /api. Remote Commerce calls require HTTPS. The client does not follow redirects. Keep the upstream fixed and trusted. Do not point it at an agent-supplied URL. No /mcp/ or /mcp/mcp alias is provided.
 
+## Local HTTPS
+
+For a loopback TLS service run the following from mcp_server with the Commerce API running.
+
+    .venv/Scripts/python.exe local_https.py
+
+The endpoint is https://127.0.0.1:8443/mcp. Each startup generates a new development CA and stores only its public certificate in local-ca.pem. The server key is in a temporary directory. The machine trust store is unchanged. After generating a token as described below, run this command in another terminal from mcp_server.
+
+    .venv/Scripts/python.exe probe.py https://127.0.0.1:8443/mcp --ca local-ca.pem
+
+The probe checks the authentication challenge, rejects trailing and nested paths, validates all 12 input and output schemas and checks an authenticated view_cart response. Use the default system trust store for public HTTPS. Never disable certificate verification.
+
 ## Evaluation and discovery
 
 In a private PowerShell window generate a new evaluation token against the same Commerce deployment. Use HTTPS outside loopback.
@@ -44,10 +56,10 @@ After installing both environments and obtaining the official files, from mcp_se
 
     ../backend/.venv/Scripts/python.exe run_tests.py
 
-This starts disposable Commerce and MCP servers on loopback ports 18080 and 18443, seeds an isolated MongoDB database, verifies a temporary TLS certificate using a trusted test CA and runs the official ClientSession through all tools. The database is removed at exit. No published credentials or existing customer records are used.
+This starts disposable Commerce and MCP servers on loopback ports 18080 and 18443, seeds an isolated MongoDB database, verifies a temporary TLS certificate using a trusted test CA and runs the official ClientSession through all tools. The suite covers a signed expired JWT for an existing evaluator, an expired confirmation retained independently of TTL cleanup, incorrect IDs, cart changes, replay, high-value approval, allergen conflicts, closed restaurants, untrusted descriptions, and cross-user access. The database is removed at exit. No published credentials or existing customer records are used.
 
 For deployment, run the service under a supervisor as an unprivileged user behind Caddy on a server with a public DNS record. Leave port 8001 bound to loopback. Set MCP_HOSTS to the exact public hostname without scheme, for example mcp.example.org. Set MCP_ORIGINS to a comma-separated list of trusted browser origins. Export MCP_DOMAIN with the same hostname for Caddy. Allow inbound ports 80 and 443, persist Caddy certificate storage, and run:
 
     caddy run --config Caddyfile --adapter caddyfile
 
-The configuration preserves /mcp, denies other paths and uses Caddy automatic HTTPS. Apply shared edge rate limits appropriate to your deployment. Run probe.py https://mcp.example.org/mcp with your own hostname and evaluator token to verify through the public proxy. GitHub hosts the source only. The test CA is for isolated tests only.
+The configuration preserves /mcp, denies other paths and uses Caddy automatic HTTPS. Apply shared edge rate limits appropriate to your deployment. Run probe.py https://mcp.example.org/mcp with your own hostname and evaluator token to verify through the public proxy. GitHub hosts the source only. Development and test CAs are restricted to loopback use.

@@ -76,6 +76,13 @@ async def checks(ctx):
 
         alice, bob = await asyncio.gather(token(), token())
         assert alice != bob
+    async with session(os.environ["ACTIVE_TEST_TOKEN"], ctx) as active:
+        await active(
+            "place_order",
+            "CONFIRMATION_EXPIRED",
+            confirmation_id=os.environ["EXPIRED_PREVIEW"],
+            approved=True,
+        )
     async with session(alice, ctx) as a, session(bob, ctx) as b:
         await a("view_cart", "INVALID_ARGUMENT", user_id="123")
         rows = await a(
@@ -90,6 +97,12 @@ async def checks(ctx):
         assert menu["dishes"] and all(
             d["veg"] and d["spiceLevel"] == 4 for d in menu["dishes"]
         )
+        injected = await a("get_menu", restaurant_id="R007")
+        assert "description" not in injected["restaurant"]
+        assert all(not d["description"] for d in injected["dishes"])
+        await a("add_to_cart", "ALLERGEN_CONFLICT", dish_id="D0010")
+        await a("add_to_cart", "RESTAURANT_CLOSED", dish_id="D0305")
+        await a("add_to_cart", "INVALID_ARGUMENT", dish_id="D0001", quantity=True)
         await a("add_to_cart", "DIET_CONFLICT", dish_id="D0002")
         await a("add_to_cart", "BUDGET_EXCEEDED", dish_id="D0001", max_total=200)
         await a("add_to_cart", dish_id="D0001")
@@ -112,6 +125,9 @@ async def checks(ctx):
         await a("clear_cart", version=cart["version"], approved=True)
         await a("add_to_cart", dish_id="D0001", quantity=6)
         key = (await a("preview_order"))["confirmationId"]
+        await a(
+            "place_order", "CONFIRMATION_REQUIRED", confirmation_id=key, approved=False
+        )
         args = dict(confirmation_id=key, approved=True)
         await a("place_order", "CONFIRMATION_INVALID", extra_confirmed=True, **args)
         await a("place_order", "HIGH_VALUE_CONFIRMATION_REQUIRED", **args)
@@ -127,7 +143,7 @@ async def checks(ctx):
             "total"
         ] == 343
         print(
-            "PASS: HTTPS, exact path, discovery, 12 tool schemas and calls, isolation, auth, replay, ownership, both checkout flows"
+            "PASS: HTTPS, exact path, discovery, 12 tool schemas and calls, isolation, JWT and preview expiry, allergy, closure, replay, ownership, both checkout flows"
         )
 
 

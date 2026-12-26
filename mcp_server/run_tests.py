@@ -10,6 +10,8 @@ import time
 from uuid import uuid4
 import uvicorn
 import jwt
+from datetime import datetime, timedelta, timezone
+import httpx
 
 here = Path(__file__).resolve().parent
 scratch = "twiggy_mcp_test_" + uuid4().hex
@@ -42,11 +44,59 @@ try:
     env = {
         k: v for k, v in os.environ.items() if k not in ("JWT_SECRET", "MONGODB_URI")
     }
+    # Use an existing subject for the expired JWT, so a missing-user check
+    # cannot accidentally make an expiry test pass.
+    with httpx.Client(
+        base_url="http://127.0.0.1:18080/api/", trust_env=False
+    ) as api_client:
+        valid = (
+            api_client.post(
+                "eval/token",
+                json={
+                    "city": "Bengaluru",
+                    "diet": "veg",
+                    "budget": 500,
+                    "allergens": [],
+                },
+            )
+            .raise_for_status()
+            .json()["token"]
+        )
+        api_client.headers["Authorization"] = "Bearer " + valid
+        subject = api_client.get("auth/me").raise_for_status().json()["id"]
+        cart = (
+            api_client.post("cart/add", json={"dishId": "D0001"})
+            .raise_for_status()
+            .json()
+        )
+        quote = (
+            api_client.post("orders/preview", json={"version": cart["version"]})
+            .raise_for_status()
+            .json()
+        )
+        # Hold the expired document for the duration of this isolated test
+        # to exercise server expiry independently of background TTL deletion.
+        db.confirmations.drop_index("expires_at_1")
+        now = datetime.now(timezone.utc)
+        assert (
+            db.confirmations.update_one(
+                {},
+                {
+                    "$set": {
+                        "created_at": now - timedelta(minutes=6),
+                        "expires_at": now - timedelta(minutes=1),
+                    }
+                },
+            ).modified_count
+            == 1
+        )
     env.update(
+        ACTIVE_TEST_TOKEN=valid,
+        EXPIRED_PREVIEW=quote["confirmationId"],
         COMMERCE_URL="http://127.0.0.1:18080/api",
         MCP_HOSTS="127.0.0.1:*",
         EXPIRED_TEST_TOKEN=jwt.encode(
-            dict(iat=1, exp=2, iss=ISSUER, aud=AUD, sub="1" * 24),
+            dict(iat=1, exp=2, iss=ISSUER, aud=AUD, sub=subject),
             KEY,
             algorithm="HS256",
         ),
