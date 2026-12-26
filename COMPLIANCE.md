@@ -30,3 +30,7 @@ The final run used Angular 20, Python 3.11, MongoDB locally and Python MCP SDK 1
 ## Residual risks
 
 Standalone checkout uses atomic single-document predicates, unique constraints and locks. It can stop between writes. Reconcile abandoned locks and partial state before retrying. Catalog metadata can change outside these locks. Keep admin writes isolated, implement coordinated transactions and add failure-injection testing before any commercial deployment. Agent files contain user messages and receipts and require access controls, private storage and retention handling. Real-time multi-replica coordination, verified public endpoints, live model usage and physical voice hardware are outside this run.
+
+## Final loopback recheck
+
+Restart testing found that launching a second TLS server could replace the CA file before discovering a port conflict. The development launcher now binds before writing the CA. A repeat launch on the occupied port failed as expected and left the certificate digest unchanged. After the fix the authenticated HTTPS probe discovered all 13 tools and read the cart. Chrome completed search, add, quantity edit, preview, approval, tracking and cancellation via the restarted Genie and HTTPS MCP services. The UI aborts a superseded stream when starting a fresh tracking subscription. Public deployment was not exercised.
