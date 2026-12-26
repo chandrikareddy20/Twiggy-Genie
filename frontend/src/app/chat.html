@@ -1,6 +1,7 @@
-﻿<div class="workspace">
+<div class="workspace">
   <aside class="stack">
-    <button (click)="open()">＋ New chat</button><a routerLink="/home">Home</a
+    <button (click)="open()">＋ New chat</button>
+    <small>Live food ordering with explicit checkout approval</small><a routerLink="/home">Home</a
     ><a routerLink="/orders">Your orders</a> <b>Recent chats</b>
     @for (t of threads; track t.id) {
       <button class="light" (click)="open(t)">{{ t.title }}</button>
@@ -38,8 +39,18 @@
             <small class="tool">↳ {{ tool }}</small>
           }
           <div class="preview">{{ m.text }}</div>
+          @if (m.orderId) {
+            <a [routerLink]="['/track', m.orderId]">View order →</a>
+          }
           @for (d of m.dishes; track d.id) {
-            <dish-card [d]="d" />
+            <div class="line">
+              <b>{{ d.name }} · ₹{{ d.price }}</b>
+              <p>{{ d.restaurant.name }} · {{ d.spice }} · {{ d.vegType }}</p>
+              <small>Declared allergens · {{ d.allergens.join(', ') || 'None declared' }}</small>
+              <button class="light" [disabled]="running" (click)="send('Add dish ' + d.id)">
+                Add to cart
+              </button>
+            </div>
           }
         </div>
       }
@@ -47,7 +58,22 @@
         <small role="status">Genie is typing…</small>
       }
     </div>
-    <form class="actions composer" (ngSubmit)="send()">
+    @if (liveStatus) {
+      <small role="status">Delivery · {{ liveStatus }}</small>
+    }
+    <div class="actions filters">
+      <select aria-label="Voice language" #language (change)="voiceLang = language.value">
+        <option value="en-IN">English / Hinglish</option>
+        <option value="hi-IN">हिन्दी</option>
+      </select>
+      @if (speechAvailable) {
+        <label><input type="checkbox" #tts (change)="readAloud = tts.checked" /> Read aloud</label>
+      }
+      @if (listening) {
+        <small role="status">Listening… Review the text before sending.</small>
+      }
+    </div>
+    <form class="actions composer" (submit)="$event.preventDefault(); send()">
       <input
         [formControl]="input"
         aria-label="Message Genie"
@@ -64,9 +90,67 @@
       @if (running) {
         <button type="button" (click)="stop()">Stop</button>
       } @else {
-        <button [disabled]="!input.value.trim() || b.busy()">Send ↑</button>
+        <button [disabled]="listening || !input.value.trim() || b.busy()">Send ↑</button>
       }
     </form>
   </section>
-  <aside id="basket" #basket><basket-panel /></aside>
+  <aside id="basket" #basket>
+    <h3>Your cart</h3>
+    @if (b.cart(); as c) {
+      @for (line of c.items; track line.dish.id) {
+        <div class="line">
+          {{ line.quantity }} × {{ line.dish.name }} · ₹{{ line.quantity * line.dish.price }}
+          <div class="row">
+            <button
+              [disabled]="running"
+              (click)="send('Remove one ' + line.dish.id)"
+              [attr.aria-label]="'Decrease ' + line.dish.name"
+            >
+              −
+            </button>
+            <button
+              [disabled]="running"
+              (click)="send('Add dish ' + line.dish.id)"
+              [attr.aria-label]="'Increase ' + line.dish.name"
+            >
+              +
+            </button>
+            <button
+              [disabled]="running"
+              class="light"
+              (click)="send('Remove ' + line.quantity + ' ' + line.dish.id)"
+            >
+              Remove
+            </button>
+          </div>
+        </div>
+      } @empty {
+        <p>Nothing in your cart yet.</p>
+      }
+      @if (c.items.length) {
+        <p>Subtotal ₹{{ c.subtotal }} · Delivery ₹{{ c.delivery }} · Fees ₹{{ c.fees }}</p>
+        <b>Total ₹{{ c.total }} · Budget ₹{{ c.budget }}</b>
+        <p>Diet · {{ c.dietStatus }}<br />Allergens · {{ c.allergenStatus }}</p>
+        @for (e of c.errors; track e) {
+          <p class="warn">{{ e }}</p>
+        }
+        @if (!approval) {
+          <button [disabled]="running" (click)="send('Preview order')">Preview order</button>
+        }
+      }
+    }
+    @if (preview) {
+      <div class="preview">{{ preview }}</div>
+      <p>Expires {{ expires }}</p>
+    }
+    @if (approval && replyTo) {
+      <button [disabled]="running" (click)="send(approval)">{{ approvalLabel }}</button><button
+        class="light"
+        [disabled]="running"
+        (click)="send('Decline')"
+      >
+        Decline
+      </button>
+    }
+  </aside>
 </div>

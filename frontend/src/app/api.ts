@@ -34,6 +34,10 @@ export class Auth extends Api {
     this.epoch.update((n) => n + 1);
   }
   logout() {
+    sessionStorage.removeItem('twiggyGroup');
+    sessionStorage.removeItem('twiggyInvite');
+    for (const key of Object.keys(sessionStorage))
+      if (key.startsWith('invite-')) sessionStorage.removeItem(key);
     this.session('');
     this.router.navigateByUrl('/login');
   }
@@ -44,7 +48,11 @@ export const guard: CanActivateFn = (_, s) =>
 export const interceptor: HttpInterceptorFn = (req, next) => {
   const a = inject(Auth),
     token = a.token(),
-    secure = req.url.startsWith(base + '/') && !req.url.startsWith(base + '/auth/');
+    secure =
+      (req.url === environment.chat ||
+        req.url === environment.chat + '/stream' ||
+        req.url.startsWith(base + '/')) &&
+      !req.url.startsWith(base + '/auth/');
   return next(
     secure && token ? req.clone({ setHeaders: { Authorization: 'Bearer ' + token } }) : req,
   ).pipe(
@@ -266,12 +274,12 @@ export class Basket extends Api {
 @Injectable({ providedIn: 'root' })
 export class Genie extends Api {
   threads() {
-    return this.get<Thread[]>('/chat');
+    return this.http.get<Thread[]>(environment.chat);
   }
-  stream(threadId: string | null, message: string) {
+  stream(threadId: string | null, message: string, requestId: string, replyTo: string | null) {
     return this.http.post(
-      base + '/chat/stream',
-      { threadId, message },
+      environment.chat + '/stream',
+      { threadId, message, requestId, replyTo },
       { observe: 'events', responseType: 'text', reportProgress: true },
     );
   }

@@ -19,8 +19,8 @@ export class Explore {
   landing = !this.path;
   home = this.path === 'home';
   id = this.route.snapshot.params['id'];
-  categories = ['Pizza', 'Burgers', 'Noodles', 'Sushi', 'Salads', 'Desserts'];
-  photos = [1, 3, 4, 5, 0, 6];
+  categories = ['Dosa', 'Biryani', 'Noodles', 'Paneer', 'Salad', 'Desserts'];
+
   filters: Record<string, string[]> = {
     cuisine: [
       'South Indian',

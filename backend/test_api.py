@@ -230,3 +230,125 @@ def test_recheck(c):
         advance()
         assert ok(c.get(path, headers=h))["status"] == status
     assert c.post(path + "/cancel", headers=h).status_code == 409
+
+
+@pytest.mark.parametrize(
+    "kind,allergens,key",
+    [
+        ("veg", [" PeANuTS "], "D0010"),
+        ("veg", ["groundnuts"], "D0010"),
+        ("veg", [], "D0002"),
+        ("jain", [], "D0001"),
+        ("eggetarian", [], "D0002"),
+        ("veg", [], "D0305"),
+    ],
+)
+def test_prohibited_items(c, kind, allergens, key):
+    h = auth(c, diet=kind, allergens=allergens)
+    assert c.post("cart/add", headers=h, json={"dishId": key}).status_code == 409
+    assert ok(c.get("cart", headers=h))["items"] == []
+
+
+def test_missing_unknown_egg(c):
+    h = auth(c)
+    saved = db.dishes.find_one({"id": "D0001"})
+    try:
+        for bad in (["egg"], ["unknown"], None):
+            op = {"$set": {"allergens": bad}} if bad else {"$unset": {"allergens": ""}}
+            db.dishes.update_one({"id": "D0001"}, op, bypass_document_validation=True)
+            assert (
+                c.post("cart/add", headers=h, json={"dishId": "D0001"}).status_code
+                == 409
+            )
+    finally:
+        db.dishes.replace_one({"id": "D0001"}, saved)
+
+
+def test_charge_budget_and_mutations(c, monkeypatch):
+    import commerce
+
+    h = auth(c, 350)
+    monkeypatch.setattr(commerce, "DELIVERY_PAISE", 800)
+    assert c.post("cart/add", headers=h, json={"dishId": "D0001"}).status_code == 409
+    monkeypatch.setattr(commerce, "DELIVERY_PAISE", 700)
+    cart = ok(c.post("cart/add", headers=h, json={"dishId": "D0001"}))
+    assert cart["total"] == 350 and cart["delivery"] == 7
+    for bad in (
+        {"quantity": 2},
+        {"quantity": False},
+        {"price": 1},
+        {"dishId": {"$ne": ""}},
+        {"quantity": -1},
+    ):
+        assert c.post(
+            "cart/items", headers=h, json={"dishId": "D0001", "quantity": 1, **bad}
+        ).status_code in (409, 422)
+    assert ok(c.get("cart", headers=h)) == cart
+
+
+def test_isolation_and_injection(c):
+    a, b = auth(c), auth(c)
+    payload = quote(c, a)
+    assert not ok(c.get("cart", headers=b))["items"]
+    assert (
+        c.post(
+            "cart/items", headers=b, json=dict(dishId="D0001", quantity=0)
+        ).status_code
+        == 404
+    )
+    assert ok(c.get("cart", headers=a))["total"] == 343
+    o = ok(c.post("orders/confirm", headers=a, json=payload))
+    path = "orders/" + o["id"]
+    assert c.get(path + "/events", headers=b).status_code == 404
+    assert c.post(path + "/cancel", headers=b).status_code == 404
+    assert c.post(path + "/cancel", headers=a).is_success
+    assert "CANCELLED" in c.get(path + "/events", headers=a).text
+    assert c.post(path + "/cancel", headers=a).status_code == 409
+    injected = db.restaurants.find_one({"id": "R007"})["description"]
+    assert injected not in c.get("restaurants/R007/menu", headers=a).text
+
+
+def test_simulator_restart_and_deadline(c):
+    h = auth(c)
+    o = ok(c.post("orders/confirm", json=quote(c, h), headers=h))
+    db.orders.update_one(
+        {"_id": ObjectId(o["id"])},
+        {"$set": {"created_at": now() - timedelta(seconds=5 * INTERVAL)}},
+    )
+    advance()
+    assert ok(c.get("orders/" + o["id"], headers=h))["status"] == "DELIVERED"
+
+
+def test_group(c):
+    owner = auth(c, 2000)
+    guest = auth(c, 900, allergens=["peanut"])
+    random = auth(c)
+    group = ok(c.post("groups", headers=owner))
+    path = "groups/" + group["id"]
+    assert c.get(path, headers=random).status_code == 404
+    ok(c.post("groups/join", json={"code": group["invite"]}, headers=guest))
+
+    def contribution(h, d, v, n=1):
+        return c.post(
+            path + "/items", json=dict(version=v, dishId=d, quantity=n), headers=h
+        )
+
+    assert contribution(guest, "D0010", "0").status_code == 409
+    g = ok(contribution(guest, "D0001", "0"))
+    assert g["total"] == 343 and "allergies" not in str(g)
+    preview = ok(
+        c.post("orders/preview", headers=owner, json=dict(version=g["version"]))
+    )
+    consent = dict(
+        version=g["version"], confirmationId=preview["confirmationId"], approved=True
+    )
+    assert c.post("orders/confirm", headers=guest, json=consent).status_code == 409
+    g = ok(contribution(owner, "D0001", g["version"]))
+    assert g["total"] == 686
+    assert c.post("orders/confirm", headers=owner, json=consent).status_code == 409
+    preview = ok(
+        c.post("orders/preview", headers=owner, json=dict(version=g["version"]))
+    )
+    consent.update(version=g["version"], confirmationId=preview["confirmationId"])
+    assert ok(c.post("orders/confirm", headers=owner, json=consent))["total"] == 686
+    assert c.get(path, headers=guest).status_code == 404

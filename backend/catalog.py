@@ -28,7 +28,7 @@ def eta(r, p, minutes):
 
 def warnings(d, r, p):
     issues = []
-    if not r.get("is_open"):
+    if r.get("is_open") is not True:
         issues.append("Restaurant closed")
     if p and p.get("city") and p["city"] != r["city"]:
         issues.append("Outside delivery city")
@@ -42,6 +42,27 @@ def warnings(d, r, p):
         }[kind] or (kind == "jain" and d.get("jain_friendly") is not True):
             issues.append("Diet conflict")
     allergens = d.get("allergens")
+    if isinstance(allergens, list) and all(isinstance(x, str) for x in allergens):
+        allergens = normalize(allergens)
+        if d.get("veg_type") == "egg" and "egg" not in allergens:
+            allergens.append("egg")
+        if (
+            p
+            and p.get("diet")
+            and kind in ("veg", "jain")
+            and "egg" in allergens
+            and "Diet conflict" not in issues
+        ):
+            issues.append("Diet conflict")
+        if (
+            p
+            and p.get("diet")
+            and kind in ("veg", "jain", "eggetarian")
+            and "shellfish" in allergens
+        ):
+            issues.append("Diet conflict")
+    else:
+        allergens = None
     avoid = set(normalize(p.get("allergies", []))) if p else set()
     if (
         not isinstance(allergens, list)
@@ -86,7 +107,10 @@ def dish(d, r, p):
         jain=d["jain_friendly"],
         spice=spice(d["spice_level"]),
         spiceLevel=d["spice_level"],
-        allergens=d.get("allergens") or [],
+        allergens=normalize(d["allergens"])
+        if isinstance(d.get("allergens"), list)
+        and all(isinstance(x, str) for x in d["allergens"])
+        else [],
         minutes=d["prep_minutes"],
         available=r["is_open"],
         warnings=warnings(d, r, p),

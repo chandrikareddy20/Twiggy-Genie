@@ -35,7 +35,7 @@ def document(optional=None, **fields):
     return schema
 
 
-LINE = obj(dish_id=DID, quantity=integer(1), unit_price_paise=integer(1))
+LINE = obj(dish_id=DID, quantity=integer(1,99), unit_price_paise=integer(1))
 MONEY = dict(total_paise=integer(), delivery_paise=integer(), fees_paise=integer())
 CHECKOUT = dict(**OWNED, **MONEY, delivery_address=TEXT, cart_version=integer())
 SCHEMAS = {

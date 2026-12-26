@@ -1,4 +1,4 @@
-import os, sys
+import os, sys, re, unicodedata
 from pathlib import Path
 from datetime import datetime, timezone, timedelta
 from contextlib import contextmanager
@@ -96,7 +96,7 @@ def rate(request: Request):
         "/api/auth/login": ("login", 20),
         "/api/auth/register": ("register", 12),
         "/api/eval/token": ("eval", int(os.getenv("EVAL_PER_MINUTE", "120"))),
-    }.get(path, ("api", 600))
+    }.get(path, ("api", int(os.getenv("API_PER_MINUTE", "600"))))
     key = (request.client.host if request.client else "local", bucket)
     with mutex:
         t = monotonic()
@@ -143,13 +143,23 @@ def diet(value):
 def normalize(values):
     aliases = {
         "peanuts": "peanut",
+        "groundnut": "peanut",
+        "groundnuts": "peanut",
+        "treenut": "tree_nut",
+        "treenuts": "tree_nut",
+        "milk_products": "dairy",
+        "soybean": "soy",
+        "soybeans": "soy",
         "tree_nuts": "tree_nut",
         "eggs": "egg",
         "milk": "dairy",
         "soya": "soy",
         "shell_fish": "shellfish",
     }
-    labels = [s.strip().lower().replace(" ", "_").replace("-", "_") for s in values]
+    labels = [
+        re.sub(r"[\s_-]+", "_", unicodedata.normalize("NFKC", s).strip().casefold())
+        for s in values
+    ]
     return sorted({aliases.get(s, s) for s in labels})
 
 

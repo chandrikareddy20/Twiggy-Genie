@@ -165,6 +165,8 @@ async def execute(name, a):
             menu["dishes"] = [d for d in menu["dishes"] if d["id"] in ids]
         menu["dishes"] = [d for d in menu["dishes"] if d["rating"] >= a.min_rating]
         return menu
+    if name == "get_order_history":
+        return await get("orders")
     if name == "view_cart":
         return await get("cart")
     if name == "add_to_cart":
@@ -344,5 +346,11 @@ async def lifespan(app):
         yield
 
 
-app = Starlette(routes=[Route("/mcp", Endpoint())], lifespan=lifespan)
+app = Starlette(
+    routes=[
+        Route("/health", lambda request: JSONResponse({"status": "ok"})),
+        Route("/mcp", Endpoint()),
+    ],
+    lifespan=lifespan,
+)
 app.router.redirect_slashes = False

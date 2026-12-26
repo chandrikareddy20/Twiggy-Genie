@@ -69,6 +69,7 @@ def get_cart(uid, p):
     if c["items"] and db.orders.find_one(
         {"user_id": uid, "cart_version": c["cart_version"]}
     ):
+        db.groups.delete_one({"owner": uid})
         return store(c, p, [], None)
     return c
 
@@ -84,10 +85,24 @@ def tighter(old, new):
     return min(old, new) if old and new else old or new
 
 
+DELIVERY_PAISE = int(os.getenv("DELIVERY_PAISE", "0"))
+FEES_PAISE = int(os.getenv("FEES_PAISE", "0"))
+if min(DELIVERY_PAISE, FEES_PAISE) < 0:
+    raise ValueError("Charges cannot be negative")
+
+
+def quote_amounts(items):
+    subtotal = sum(i["unit_price_paise"] * i["quantity"] for i in items)
+    delivery = DELIVERY_PAISE if items else 0
+    fees = FEES_PAISE if items else 0
+    return dict(
+        total_paise=subtotal + delivery + fees, delivery_paise=delivery, fees_paise=fees
+    )
+
+
 def store(c, p, items, cap):
     uid = c["user_id"]
     version = c["cart_version"] + 1
-    total = sum(i["unit_price_paise"] * i["quantity"] for i in items)
     key = str(uid) + ":" + str(version)
     db.cart_limits.update_one(
         {"_id": key},
@@ -97,9 +112,7 @@ def store(c, p, items, cap):
     replacement = dict(
         user_id=uid,
         items=items,
-        total_paise=total,
-        delivery_paise=0,
-        fees_paise=0,
+        **quote_amounts(items),
         delivery_address=p["address"] or p["city"],
         cart_version=version,
         created_at=c["created_at"],
@@ -152,9 +165,10 @@ def summary(c, p, cap, strict=False):
     lines, issues = materialize(c["items"], p)
     budget = tighter(p["budget"], cap)
     subtotal = sum(i["quantity"] * i["unit_price_paise"] for i in c["items"])
-    if subtotal != c["total_paise"] or c["delivery_paise"] or c["fees_paise"]:
+    amounts = quote_amounts(c["items"])
+    if any(c[k] != v for k, v in amounts.items()):
         issues.append("Quote changed")
-    if subtotal > budget * 100:
+    if amounts["total_paise"] > budget * 100:
         issues.append(f"Exceeds spending limit of ₹{budget}")
     if c["delivery_address"] != (p["address"] or p["city"]):
         issues.append("Address changed")
@@ -165,8 +179,8 @@ def summary(c, p, cap, strict=False):
         items=lines,
         total=c["total_paise"] / 100,
         subtotal=subtotal / 100,
-        fees=0,
-        delivery=0,
+        fees=c["fees_paise"] / 100,
+        delivery=c["delivery_paise"] / 100,
         budget=budget,
         errors=list(dict.fromkeys(issues)),
         version=str(c["cart_version"]),
@@ -198,6 +212,13 @@ def edit(uid, b, action):
         check_version(c, b.version)
         cap = tighter(limit(c), b.maxTotal)
         q = quantities(c)
+        if db.groups.find_one({"owner": uid}):
+            ensure(
+                action == "clear",
+                "Edit contributions on the group page or clear the cart to exit.",
+                409,
+            )
+            db.groups.delete_one({"owner": uid})
         removing = False
         if action == "clear":
             q = {}
@@ -218,10 +239,9 @@ def edit(uid, b, action):
         draft = {
             **c,
             "items": items,
-            "total_paise": sum(i["quantity"] * i["unit_price_paise"] for i in items),
+            **quote_amounts(items),
         }
-        if items and not removing:
-            summary(draft, p, cap, True)
+        summary(draft, p, cap, bool(items) and not removing)
         return summary(
             store(c, p, items, cap if items else None), p, cap if items else None
         )
@@ -277,6 +297,9 @@ def preview(b: Review, uid=Depends(current)) -> Preview:
         c = get_cart(uid, p)
         check_version(c, b.version)
         cap = tighter(limit(c), b.maxTotal)
+        import groups
+
+        groups.check(db.groups.find_one({"owner": uid}), c)
         data = summary(c, p, cap, True)
         if b.maxTotal:
             db.cart_limits.update_one(
@@ -293,7 +316,7 @@ def preview(b: Review, uid=Depends(current)) -> Preview:
         ]
         desc.extend(
             [
-                "Delivery ₹0 · Fees ₹0",
+                f"Delivery ₹{data['delivery']:.2f} · Fees ₹{data['fees']:.2f}",
                 f"Total ₹{data['total']:.2f}",
                 f"ETA {minutes} min"
                 if minutes is not None
@@ -347,15 +370,18 @@ def order_view(o, p):
 @router.post("/orders/confirm", operation_id="place_order")
 def place_order(b: Consent, uid=Depends(current)) -> Order | Challenge:
     ensure(b.approved, "Explicit approval required", 403)
-    with exclusive(uid):
+    import groups
+
+    with groups.checkout_lock(uid) as group:
         p = profile(uid)
         c = get_cart(uid, p)
         check_version(c, b.version)
+        groups.check(group, c)
         data = summary(c, p, limit(c), True)
         record = db.confirmations.find_one(
             {"token_hash": checkout.digest(b.confirmationId), "user_id": uid}
         )
-        ensure(record, "Invalid confirmation", 409)
+        ensure(record and not record["consumed"], "Invalid confirmation", 409)
         ensure(record["expires_at"] > now(), "Confirmation expired", 410)
         ensure(record["cart_version"] == c["cart_version"], "Cart changed", 409)
         snapshot = db.quote_details.find_one({"_id": record["token_hash"]})
@@ -387,6 +413,7 @@ def place_order(b: Consent, uid=Depends(current)) -> Order | Challenge:
             {"_id": consumed["_id"], "minutes": arrival(data["items"])}
         )
         db.orders.insert_one(doc)
+        db.groups.delete_one({"owner": uid})
         store(c, p, [], None)
         return order_view(doc, p)
 
@@ -436,3 +463,39 @@ def cancel(oid: str, uid=Depends(current)) -> Order:
     )
     ensure(saved, "Cancellation no longer available", 409)
     return order_view(saved, profile(uid))
+
+
+from fastapi.responses import StreamingResponse
+from core import bearer, optional
+import json
+import time
+
+
+@router.get("/orders/{oid}/events")
+def events(oid: str, uid=Depends(current), auth=Depends(bearer)):
+    lookup(uid, oid)
+
+    def generate():
+        last = None
+        for tick in range(900):
+            try:
+                if optional(auth) != uid:
+                    return
+            except Exception:
+                yield "event: expired\ndata: {}\n\n"
+                return
+            row = lookup(uid, oid)
+            if row["status"] != last:
+                last = row["status"]
+                yield "data: " + json.dumps({"orderId": oid, "status": last}) + "\n\n"
+            elif tick % 5 == 0:
+                yield ": keepalive\n\n"
+            if last in ("CANCELLED", "DELIVERED"):
+                return
+            time.sleep(2)
+
+    return StreamingResponse(
+        generate(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+    )

@@ -23,7 +23,7 @@ from core import (
     save,
 )
 from models import Eval, Token, Register, Login, User, Profile
-import catalog, commerce
+import catalog, commerce, groups
 
 
 def simulator(stop):
@@ -36,6 +36,8 @@ def simulator(stop):
 
 @asynccontextmanager
 async def lifespan(app):
+    db.groups.create_index("owner", unique=True)
+    db.groups.create_index("invite", unique=True)
     db.orders.create_index([("status", 1), ("created_at", 1)])
 
     db.quote_details.create_index("expires_at", expireAfterSeconds=0)
@@ -189,4 +191,5 @@ def update(b: Profile, uid=Depends(current)) -> Profile:
 
 api.include_router(catalog.router)
 api.include_router(commerce.router)
+api.include_router(groups.router)
 app.include_router(api)

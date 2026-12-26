@@ -1,4 +1,4 @@
-﻿<header>
+<header>
   <nav class="wrap row">
     <a class="brand" [routerLink]="a.token() ? '/home' : '/'"
       ><span class="logo">✦</span>Twiggy<span>Genie</span></a
@@ -13,6 +13,7 @@
       <a routerLink="/restaurants" routerLinkActive="active">Restaurants</a>
       <a routerLink="/genie" routerLinkActive="active">✦ Ask Genie</a>
       @if (a.token()) {
+        <a routerLink="/group" routerLinkActive="active">Group</a>
         <a routerLink="/orders" routerLinkActive="active">Orders</a>
       }
     </div>

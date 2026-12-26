@@ -71,8 +71,8 @@
       <a routerLink="/restaurants">View all →</a>
     </div>
     <div class="categories">
-      @for (c of categories; track c; let i = $index) {
-        <button (click)="search(c)"><img [src]="'/' + photos[i] + '.jpg'" alt="" />{{ c }}</button>
+      @for (c of categories; track c) {
+        <button (click)="search(c)">{{ c }}</button>
       }
     </div>
   }

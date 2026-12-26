@@ -16,7 +16,7 @@ from server import app, BASE
 
 URL = "https://127.0.0.1:18443/mcp"
 EXPECTED = set(
-    "search_restaurants get_menu add_to_cart view_cart preview_order place_order track_order cancel_order update_cart remove_from_cart clear_cart replace_cart_item".split()
+    "get_order_history search_restaurants get_menu add_to_cart view_cart preview_order place_order track_order cancel_order update_cart remove_from_cart clear_cart replace_cart_item".split()
 )
 
 
@@ -134,6 +134,8 @@ async def checks(ctx):
         order = await a("place_order", extra_confirmed=True, **args)
         await a("place_order", "CONFIRMATION_INVALID", extra_confirmed=True, **args)
         oid = order["id"]
+        assert (await a("get_order_history"))["orders"][0]["id"] == oid
+        assert not (await b("get_order_history"))["orders"]
         for tool in ["track_order", "cancel_order"]:
             await b(tool, "ORDER_NOT_FOUND", order_id=oid)
         assert (await a("track_order", order_id=oid))["status"] == "PLACED"
@@ -143,7 +145,7 @@ async def checks(ctx):
             "total"
         ] == 343
         print(
-            "PASS: HTTPS, exact path, discovery, 12 tool schemas and calls, isolation, JWT and preview expiry, allergy, closure, replay, ownership, both checkout flows"
+            "PASS: HTTPS, exact path, discovery, 13 tool schemas and calls, isolation, JWT and preview expiry, allergy, closure, replay, ownership, both checkout flows"
         )
 
 

@@ -1,1 +1,1 @@
-﻿export const environment = { api: '/api' };
+export const environment = { chat: '/api/chat', api: '/api' };

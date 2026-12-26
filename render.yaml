@@ -1,0 +1,59 @@
+services:
+  - type: web
+    name: twiggy-commerce
+    runtime: python
+    buildCommand: pip install -r backend/requirements.txt
+    startCommand: cd backend && python -m uvicorn main:app --host 0.0.0.0 --port $PORT --no-access-log
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.11
+      - key: MONGODB_URI
+        sync: false
+      - key: MONGODB_DB
+        value: twiggy_genie
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CORS_ORIGINS
+        sync: false
+  - type: web
+    name: twiggy-mcp
+    runtime: python
+    buildCommand: pip install -r mcp_server/requirements.txt
+    startCommand: cd mcp_server && python -m uvicorn server:app --host 0.0.0.0 --port $PORT --no-access-log
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.11
+      - key: COMMERCE_URL
+        sync: false
+      - key: MCP_HOSTS
+        sync: false
+      - key: MCP_ORIGINS
+        sync: false
+  - type: web
+    name: twiggy-agent
+    runtime: python
+    plan: starter
+    buildCommand: pip install -r agent/requirements.txt
+    startCommand: cd agent && python -m uvicorn app:app --host 0.0.0.0 --port $PORT --workers 1 --no-access-log
+    healthCheckPath: /api/chat/health
+    disk:
+      name: genie-memory
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.11
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash
+      - key: GENIE_STATE_DIR
+        value: /var/data/genie
+      - key: COMMERCE_URL
+        sync: false
+      - key: MCP_URL
+        sync: false
+      - key: CHAT_ORIGINS
+        sync: false

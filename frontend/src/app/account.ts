@@ -1,4 +1,4 @@
-﻿import { Component, inject } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Auth, Profiles, Basket, notice } from './api';
@@ -81,7 +81,7 @@ export class Account {
             this.auth.session(r.token, !!remember);
             const next = this.route.snapshot.queryParams['next'];
             this.router.navigateByUrl(
-              /^\/(genie|orders|cart|home|menu|restaurants|profile|settings|track|confirm)([/?]|$)/.test(
+              /^\/(group|genie|orders|cart|home|menu|restaurants|profile|settings|track|confirm)([/?]|$)/.test(
                 next,
               )
                 ? next

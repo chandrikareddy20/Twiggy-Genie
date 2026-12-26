@@ -74,7 +74,7 @@ export class RestaurantCard {
           <quantity [id]="d.id" [count]="b.qty(d.id)" />
         } @else {
           <button
-            [disabled]="b.busy() || !d.available || !d.restaurant.open"
+            [disabled]="b.busy() || !d.available || !d.restaurant.open || !!d.warnings.length"
             (click)="b.set(d.id, 1)"
           >
             {{ !d.restaurant.open ? 'Closed' : d.available ? 'Add to cart +' : 'Unavailable' }}

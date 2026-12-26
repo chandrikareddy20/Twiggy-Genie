@@ -1,14 +1,13 @@
-﻿import { Component, inject, ViewChild, ElementRef } from '@angular/core';
+import { Component, inject, ViewChild, ElementRef } from '@angular/core';
 import { HttpEventType } from '@angular/common/http';
 import { RouterLink } from '@angular/router';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { Subscription, finalize } from 'rxjs';
-import { Genie, Basket, Profiles, notice } from './api';
+import { Genie, Basket, Profiles, notice, Auth, base } from './api';
 import { Message, Thread } from './models';
-import { Panel } from './orders';
-import { DishCard } from './cards';
+
 @Component({
-  imports: [RouterLink, ReactiveFormsModule, Panel, DishCard],
+  imports: [RouterLink, ReactiveFormsModule],
   templateUrl: 'chat.html',
 })
 export class Chat {
@@ -20,9 +19,73 @@ export class Chat {
   messages: Message[] = [];
   id: string | null = null;
   running = false;
+  replyTo: string | null = null;
+  approval = '';
+  approvalLabel = '';
+  expires = '';
+  preview = '';
+  resetApproval() {
+    this.approval = '';
+    this.replyTo = null;
+    this.expires = '';
+    this.preview = '';
+  }
   sub?: Subscription;
   mic: any;
   listening = false;
+  voiceLang = 'en-IN';
+  readAloud = false;
+  speechAvailable = 'speechSynthesis' in window;
+  auth = inject(Auth);
+  tracking?: AbortController;
+  liveStatus = '';
+  speak(text: string) {
+    if (!this.readAloud || !this.speechAvailable || !text) return;
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = /[ऀ-ॿ]/.test(text) ? 'hi-IN' : this.voiceLang;
+    window.speechSynthesis.speak(utterance);
+  }
+  async watchOrder(id: string, status: string) {
+    this.tracking?.abort();
+    const controller = (this.tracking = new AbortController());
+    this.liveStatus = status.replaceAll('_', ' ');
+    if (['DELIVERED', 'CANCELLED'].includes(status)) return;
+    try {
+      const response = await fetch(base + '/orders/' + encodeURIComponent(id) + '/events', {
+        headers: { Authorization: 'Bearer ' + this.auth.token() },
+        signal: controller.signal,
+        redirect: 'error',
+      });
+      if (!response.ok || !response.body) throw Error();
+      const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+      let buffer = '';
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += value;
+        const parts = buffer.split('\n\n');
+        buffer = parts.pop() || '';
+        for (const part of parts) {
+          if (!part.startsWith('data: ')) continue;
+          const e = JSON.parse(part.slice(6));
+          if (controller.signal.aborted || e.orderId !== id || e.status === status) continue;
+          status = e.status;
+          this.liveStatus = status.replaceAll('_', ' ');
+          this.messages.push({
+            role: 'assistant',
+            text: 'Delivery update · ' + this.liveStatus,
+            orderId: id,
+          });
+          this.scroll();
+        }
+      }
+      if (!['CANCELLED', 'DELIVERED'].includes(status)) throw Error();
+    } catch {
+      if (!controller.signal.aborted)
+        this.liveStatus = 'Updates interrupted. Open the order to refresh.';
+    }
+  }
   prompts = ['Find spicy vegetarian food under ₹300', 'Show my total', 'Track my latest order'];
   @ViewChild('log') log?: ElementRef<HTMLElement>;
   constructor() {
@@ -33,6 +96,7 @@ export class Chat {
   }
   open(t?: Thread) {
     this.stop();
+    this.resetApproval();
     this.id = t?.id || null;
     this.messages = [...(t?.messages || [])];
     this.input.reset();
@@ -47,6 +111,9 @@ export class Chat {
   stop() {
     this.sub?.unsubscribe();
     this.mic?.abort();
+    this.tracking?.abort();
+    this.liveStatus = '';
+    if (this.speechAvailable) window.speechSynthesis.cancel();
   }
   ngOnDestroy() {
     this.stop();
@@ -63,38 +130,46 @@ export class Chat {
       return;
     }
     const m = (this.mic = new Engine());
-    m.lang = 'en-IN';
+    m.lang = this.voiceLang;
     m.onresult = (e: any) => this.input.setValue(e.results[0][0].transcript);
     m.onerror = () => notice.set('Voice input stopped. Check microphone permissions.');
     m.onend = () => (this.listening = false);
-    m.start();
-    this.listening = true;
+    try {
+      this.listening = true;
+      m.start();
+    } catch {
+      this.listening = false;
+      notice.set('Could not start the microphone. Type your request instead.');
+    }
   }
   send(value = this.input.value) {
     const text = value.trim();
     if (!text || this.running || this.b.busy()) return;
+    if (this.listening) {
+      this.mic.abort();
+      this.listening = false;
+    }
     this.input.reset();
     const reply: Message = { role: 'assistant', text: '', tools: [], dishes: [] };
     this.messages.push({ role: 'user', text }, reply);
     this.scroll();
-    if (/^yes,? place my order[.!]?$/i.test(text) && this.b.preview()) {
-      reply.text = 'Review the preview in your cart and use Confirm order to finish.';
-      return;
-    }
+    const requestId = crypto.randomUUID(),
+      replyTo = this.replyTo;
+    this.resetApproval();
     this.b.invalidate();
     this.running = true;
     let offset = 0,
-      review = false,
       complete = false;
     this.sub = this.api
-      .stream(this.id, text)
+      .stream(this.id, text, requestId, replyTo)
       .pipe(
         finalize(() => {
           this.running = false;
           this.history();
-          this.b.update('/cart', undefined, false, complete && review);
-          if (complete && review)
-            reply.text += ' Check your cart for the order preview and any validation messages.';
+          if (!complete) {
+            this.resetApproval();
+            this.b.update();
+          }
           if (!reply.text)
             reply.text = complete ? 'See the results above.' : 'Response interrupted.';
           this.scroll();
@@ -122,14 +197,40 @@ export class Chat {
                   case 'delta':
                     reply.text += e.text;
                     break;
-                  case 'tool':
+                  case 'tool_start':
                     reply.tools!.push(e.label);
                     break;
                   case 'dishes':
                     reply.dishes = e.items;
                     break;
-                  case 'preview_requested':
-                    review = true;
+                  case 'tool_complete':
+                    reply.tools![reply.tools!.length - 1] =
+                      e.label + ' · ' + (e.code === 'OK' ? 'Done' : e.code);
+                    break;
+                  case 'cart':
+                    this.b.cart.set(e.cart);
+                    break;
+                  case 'preview':
+                    this.preview = e.preview.text;
+                    this.expires = new Date(e.preview.expiresAt).toLocaleTimeString();
+                    break;
+                  case 'order_status':
+                    reply.orderId = e.orderId;
+                    void this.watchOrder(e.orderId, e.status);
+                    break;
+                  case 'confirmation_required':
+                    this.approval =
+                      e.kind === 'cancel'
+                        ? 'Confirm cancellation'
+                        : e.kind === 'extra'
+                          ? 'Confirm again'
+                          : 'Yes, place my order';
+                    this.approvalLabel = this.approval + (e.total ? ' · ₹' + e.total : '');
+                    break;
+                  case 'done':
+                    complete = e.requestId === requestId;
+                    if (complete && this.approval) this.replyTo = requestId;
+                    if (complete) this.speak(reply.text);
                     break;
                   case 'error':
                     notice.set(e.message);
@@ -144,7 +245,6 @@ export class Chat {
               return;
             }
           }
-          complete = end;
         },
         error: () => {},
       });

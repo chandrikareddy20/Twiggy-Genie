@@ -52,7 +52,7 @@ try {
     }
     if (path === '/chat/stream')
       return r.fulfill({
-        body: '{"type":"delta","text":"Hello Sam"}\n{"type":"preview_requested"}\n',
+        body: '{"type":"delta","text":"Hello Sam"}\n{"type":"done"}\n',
       });
     await r.fulfill({ json: data || [] });
   });

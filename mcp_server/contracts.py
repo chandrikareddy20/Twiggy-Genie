@@ -15,6 +15,7 @@ from models import (
     Version,
     Tags,
     Text,
+    History,
     Menu,
     Cart,
     Preview,
@@ -144,6 +145,11 @@ class Result(BaseModel, Generic[T]):
 
 # Descriptions are static, never sourced from catalog text.
 TOOLS = {
+    "get_order_history": (
+        Args,
+        History,
+        "Read your previous orders and favourite dishes. Refresh menu availability and prices before recommending or reordering.",
+    ),
     "search_restaurants": (
         Search,
         Restaurants,

@@ -23,7 +23,7 @@ The endpoint is https://127.0.0.1:8443/mcp. Each startup generates a new develop
 
     .venv/Scripts/python.exe probe.py https://127.0.0.1:8443/mcp --ca local-ca.pem
 
-The probe checks the authentication challenge, rejects trailing and nested paths, validates all 12 input and output schemas and checks an authenticated view_cart response. Use the default system trust store for public HTTPS. Never disable certificate verification.
+The probe checks the authentication challenge, rejects trailing and nested paths, validates all 13 input and output schemas and checks an authenticated view_cart response. Use the default system trust store for public HTTPS. Never disable certificate verification.
 
 ## Evaluation and discovery
 
@@ -48,6 +48,7 @@ Discovery returns JSON schemas for all inputs and outputs. Responses include ok,
 - search_restaurants filters by query, city, cuisine, max_price, diet, min_rating, spice_level, allergens, max_eta and available. get_menu takes restaurant_id and optional food filters. Unfiltered menus include warnings. Filtered results use Commerce's profile-aware search. ETA constraints need saved coordinates.
 - view_cart reads the version. add_to_cart increments dish_id by quantity. update_cart sets absolute quantity. remove_from_cart removes the line. replace_cart_item accepts old_dish_id, dish_id and quantity. Pass version for stale-write protection and max_total for explicit spending limits. clear_cart requires the observed version and approved=true after user permission.
 - preview_order accepts optional version and max_total. Present returned text and expiry exactly. Wait for explicit approval of that preview. Then call place_order with confirmation_id from data.confirmationId, version and approved=true. Never infer consent from a preview or tool response. A HIGH_VALUE_CONFIRMATION_REQUIRED challenge above ₹2,000 requires a second explicit user action. Only then resubmit with extra_confirmed=true. Never automatically retry an ambiguous write. Commerce atomically consumes confirmations and enforces unique orders.
+- get_order_history returns only the current account's orders and favourite dishes.
 - track_order and cancel_order require order_id. Cancellation requires user intent and is allowed in PLACED or ACCEPTED. Authentication, conflict, availability and safety errors must never trigger a silent relaxation of constraints.
 
 ## Test and deploy

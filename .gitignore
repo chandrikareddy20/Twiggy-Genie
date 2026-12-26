@@ -8,3 +8,11 @@
 *.key
 twiggy_genie_v1.zip
 dataset/
+
+**/.state/
+**/.pytest_cache/
+**/.ruff_cache/
+**/*.log
+*.pfx
+*.p12
+.vercel/

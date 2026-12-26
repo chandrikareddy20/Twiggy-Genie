@@ -32,6 +32,7 @@ export interface Dish {
   price: number;
   rating?: number;
   veg: boolean;
+  vegType: string;
   jain: boolean;
   spice: string;
   allergens: string[];
@@ -86,6 +87,7 @@ export interface Message {
   role: 'user' | 'assistant';
   text: string;
   tools?: string[];
+  orderId?: string;
   dishes?: Dish[];
 }
 export interface Thread {

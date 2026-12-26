@@ -59,7 +59,7 @@ async def probe(url, token, ca=None):
                 ):
                     raise SystemExit("Unexpected cart schema")
                 print(
-                    "Verified route, auth challenge, 12 tools, schemas and authenticated view_cart"
+                    "Verified route, auth challenge, 13 tools, schemas and authenticated view_cart"
                 )
 
 

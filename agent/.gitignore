@@ -1,0 +1,4 @@
+.state/
+*.sqlite*
+.pytest_cache/
+.ruff_cache/
