@@ -1,0 +1,136 @@
+<div class="wrap">
+  @if (landing) {
+    <section class="hero">
+      <div>
+        <span class="badge">✦ &nbsp; AI-powered food delivery</span>
+        <h1>Your cravings.<br />Our AI.<br /><em>One conversation.</em></h1>
+        <p>
+          Tell Genie what you’re hungry for. Find dishes that fit your taste, diet and budget, all
+          in one chat.
+        </p>
+        <div class="actions">
+          <a class="btn" routerLink="/restaurants"
+            ><svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+            >
+              <circle cx="10" cy="10" r="7" />
+              <path d="m15 15 6 6" /></svg
+            >Search food</a
+          ><a class="btn dark" routerLink="/genie">✦ &nbsp; Ask Genie</a>
+        </div>
+      </div>
+      <div class="art">
+        <img src="/0.jpg" alt="Colourful fresh vegetable bowl" /><span class="star">✦</span>
+        <div class="bubble"><span class="logo">✦</span>What are you craving?</div>
+      </div>
+    </section>
+  } @else if (!id) {
+    @if (home) {
+      <a routerLink="/profile">⌖ {{ profiles.current()?.address || 'Set delivery address' }} →</a>
+      <h1>Hi {{ profiles.current()?.name }}, what sounds good?</h1>
+    } @else {
+      <h1>Explore restaurants</h1>
+    }
+    <form [formGroup]="form" (ngSubmit)="search()">
+      <div class="actions">
+        <input
+          type="search"
+          aria-label="Search"
+          placeholder="Search food or restaurants"
+          formControlName="q"
+        /><button>Search</button><a class="btn dark" routerLink="/genie">✦ Ask Genie</a>
+      </div>
+      <div class="actions filters">
+        @for (k of keys; track k) {
+          <select [attr.aria-label]="labels[k] || k" [formControlName]="k" (change)="search()">
+            <option value="">{{ labels[k] || k }}</option>
+            @for (x of filters[k]; track x) {
+              <option [value]="x">{{ x }}</option>
+            }
+          </select>
+        }
+        <button type="button" class="light" (click)="form.reset(); search()">Clear</button>
+      </div>
+    </form>
+  } @else if (restaurant) {
+    <h1>{{ restaurant.name }}</h1>
+    <p>
+      {{ restaurant.cuisine }} · ★ {{ restaurant.rating }} ·
+      {{ restaurant.eta == null ? 'ETA unavailable' : restaurant.eta + ' min' }} ·
+      {{ restaurant.open ? 'Open' : 'Closed for orders' }}
+    </p>
+  }
+  @if (landing || home) {
+    <div class="row title">
+      <h2>Popular cuisines</h2>
+      <a routerLink="/restaurants">View all →</a>
+    </div>
+    <div class="categories">
+      @for (c of categories; track c; let i = $index) {
+        <button (click)="search(c)"><img [src]="'/' + photos[i] + '.jpg'" alt="" />{{ c }}</button>
+      }
+    </div>
+  }
+  <h2>
+    {{
+      id ? 'Menu' : landing ? 'Featured restaurants' : home ? 'Popular restaurants' : 'Restaurants'
+    }}
+  </h2>
+  @if (loading) {
+    <div class="grid">
+      @for (i of [1, 2, 3]; track i) {
+        <div class="skeleton" aria-label="Loading"></div>
+      }
+    </div>
+  } @else if (failed) {
+    <p>Couldn’t load food right now.</p>
+    <button (click)="load()">Try again</button>
+  } @else {
+    <div class="grid">
+      @for (r of restaurants; track r.id) {
+        <restaurant-card [r]="r" />
+      }
+    </div>
+    @if (!restaurants.length && !dishes.length) {
+      <p>No matches found. Try another search.</p>
+    }
+    @if (dishes.length && !id) {
+      <h2>Recommended dishes</h2>
+    }
+    <div class="grid">
+      @for (d of dishes; track d.id) {
+        <dish-card [d]="d" />
+      }
+    </div>
+    @if (home && previous.length) {
+      <h2>From your past orders</h2>
+      <div class="grid">
+        @for (d of previous; track d.id) {
+          <dish-card [d]="d" />
+        }
+      </div>
+    }
+  }
+  @if (landing) {
+    <h2>How Genie works</h2>
+    <div class="grid">
+      <section class="card">
+        <b>01 / Tell Genie</b>
+        <p>Describe a craving in your own words, in the chat or by voice.</p>
+      </section>
+      <section class="card">
+        <b>02 / Make it yours</b>
+        <p>Compare prices, check declared allergens and swap dishes as you go.</p>
+      </section>
+      <section class="card">
+        <b>03 / Review and confirm</b>
+        <p>See the full cost before you order, then follow each delivery update.</p>
+      </section>
+    </div>
+  }
+</div>

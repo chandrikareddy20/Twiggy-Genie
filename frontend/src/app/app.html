@@ -1,0 +1,41 @@
+﻿<header>
+  <nav class="wrap row">
+    <a class="brand" [routerLink]="a.token() ? '/home' : '/'"
+      ><span class="logo">✦</span>Twiggy<span>Genie</span></a
+    >
+    <div class="links row">
+      <a
+        [routerLink]="a.token() ? '/home' : '/'"
+        routerLinkActive="active"
+        [routerLinkActiveOptions]="{ exact: true }"
+        >Home</a
+      >
+      <a routerLink="/restaurants" routerLinkActive="active">Restaurants</a>
+      <a routerLink="/genie" routerLinkActive="active">✦ Ask Genie</a>
+      @if (a.token()) {
+        <a routerLink="/orders" routerLinkActive="active">Orders</a>
+      }
+    </div>
+    @if (a.token()) {
+      <a routerLink="/settings">Settings</a
+      ><a class="btn" routerLink="/cart">Cart · {{ b.cart()?.items?.length || 0 }}</a>
+    } @else {
+      <a routerLink="/login">Log in</a><a class="btn" routerLink="/register">Sign up</a>
+    }
+  </nav>
+</header>
+@if (notice()) {
+  <div role="alert" class="alert row">
+    {{ notice() }}<button class="light" (click)="notice.set('')" aria-label="Dismiss">×</button>
+  </div>
+}
+<main><router-outlet /></main>
+@if (!router.url.startsWith('/genie')) {
+  <footer>
+    <div class="wrap row">
+      <b>✦ Twiggy Genie</b><a routerLink="/restaurants">Explore food</a
+      ><a routerLink="/genie">Ask Genie</a><a routerLink="/settings">My account</a
+      ><small>© 2026 Twiggy Genie</small>
+    </div>
+  </footer>
+}

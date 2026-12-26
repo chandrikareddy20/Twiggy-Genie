@@ -1,0 +1,72 @@
+﻿<div class="workspace">
+  <aside class="stack">
+    <button (click)="open()">＋ New chat</button><a routerLink="/home">Home</a
+    ><a routerLink="/orders">Your orders</a> <b>Recent chats</b>
+    @for (t of threads; track t.id) {
+      <button class="light" (click)="open(t)">{{ t.title }}</button>
+    }
+    @if (profiles.current(); as p) {
+      <a routerLink="/profile">{{ p.name }} ↗</a
+      ><small
+        >{{ p.diet }} · ₹{{ p.budget }}<br />Allergies ·
+        {{ p.allergies.join(', ') || 'None listed' }}</small
+      >
+    }
+  </aside>
+  <section class="conversation">
+    <div class="row">
+      <h3>✦ Genie</h3>
+      <a href="#basket" class="mobile" (click)="basket.scrollIntoView(); $event.preventDefault()"
+        >View cart ↓</a
+      >
+    </div>
+    <div class="log" #log role="log">
+      @if (!messages.length) {
+        <div class="welcome">
+          <span class="logo">✦</span>
+          <h2>What are you craving?</h2>
+          <p>Tell me your favourites, budget or dietary needs.</p>
+          @for (p of prompts; track p) {
+            <button class="light" (click)="send(p)">{{ p }}</button>
+          }
+        </div>
+      }
+      @for (m of messages; track $index) {
+        <div class="message" [class.mine]="m.role === 'user'">
+          <b>{{ m.role === 'user' ? 'You' : '✦ Genie' }}</b>
+          @for (tool of m.tools; track $index) {
+            <small class="tool">↳ {{ tool }}</small>
+          }
+          <div class="preview">{{ m.text }}</div>
+          @for (d of m.dishes; track d.id) {
+            <dish-card [d]="d" />
+          }
+        </div>
+      }
+      @if (running) {
+        <small role="status">Genie is typing…</small>
+      }
+    </div>
+    <form class="actions composer" (ngSubmit)="send()">
+      <input
+        [formControl]="input"
+        aria-label="Message Genie"
+        placeholder="Ask Genie anything about food…"
+      />
+      <button
+        type="button"
+        class="light"
+        (click)="voice()"
+        [attr.aria-label]="listening ? 'Stop microphone' : 'Microphone'"
+      >
+        {{ listening ? 'Stop mic' : '🎙' }}
+      </button>
+      @if (running) {
+        <button type="button" (click)="stop()">Stop</button>
+      } @else {
+        <button [disabled]="!input.value.trim() || b.busy()">Send ↑</button>
+      }
+    </form>
+  </section>
+  <aside id="basket" #basket><basket-panel /></aside>
+</div>

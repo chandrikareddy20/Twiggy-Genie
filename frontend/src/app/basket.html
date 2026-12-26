@@ -1,0 +1,72 @@
+<h3>{{ mode === 'confirm' ? 'Order confirmation' : 'Your cart' }}</h3>
+@if (b.cart(); as c) {
+  @for (i of c.items; track i.dish.id) {
+    <div class="line">
+      <b>{{ i.dish.name }}</b> · ₹{{ i.dish.price * i.quantity }}
+      <div class="row">
+        <quantity [id]="i.dish.id" [count]="i.quantity" /><button
+          class="light"
+          [disabled]="b.busy()"
+          (click)="b.set(i.dish.id, 0)"
+        >
+          Remove
+        </button>
+      </div>
+    </div>
+  } @empty {
+    <p>Nothing in your cart yet.</p>
+    <a routerLink="/restaurants">Browse restaurants →</a>
+  }
+  @if (c.items.length) {
+    <div class="stack">
+      <div class="row">
+        Subtotal <span>₹{{ c.subtotal }}</span>
+      </div>
+      <div class="row">
+        Delivery <span>₹{{ c.delivery }}</span>
+      </div>
+      <div class="row">
+        Other fees <span>₹{{ c.fees }}</span>
+      </div>
+      <b class="row"
+        >Total <span>₹{{ c.total }}</span></b
+      >
+      <span [class.warn]="c.total > c.budget"
+        >{{ c.total > c.budget ? 'Over' : 'Within' }} ₹{{ c.budget }} budget</span
+      >
+      <small>Diet · {{ c.dietStatus }}<br />Allergens · {{ c.allergenStatus }}</small>
+      @for (e of c.errors; track e) {
+        <b class="warn">{{ e }}</b>
+      }
+      <button class="light" [disabled]="b.busy()" (click)="b.clear()">Clear cart</button>
+      @if (mode === 'cart') {
+        <a routerLink="/confirm" class="btn" (click)="b.review()">Preview order</a>
+      } @else if (b.preview(); as p) {
+        <h3>Order preview</h3>
+        <div class="preview">{{ p.text }}</div>
+        <b>{{ p.restaurant }} · {{ p.eta == null ? 'ETA unavailable' : p.eta + ' min' }}</b
+        >{{ p.address }}
+        @for (l of p.items; track l.dish.id) {
+          <span>{{ l.quantity }} × {{ l.dish.name }}</span>
+        }
+        <b>Final total ₹{{ p.total }}</b
+        >Expires {{ p.expiresAt | date: 'medium' }}
+        @if (b.extra()) {
+          <b class="warn">Above ₹2,000. Confirm again to place this order.</b>
+        }
+        <button [disabled]="b.busy()" (click)="b.place()">
+          {{ b.extra() ? 'Confirm again · ₹' + p.total : 'Confirm order' }}
+        </button>
+        <button class="light" [disabled]="b.busy()" (click)="b.invalidate()">Cancel preview</button>
+      } @else {
+        <small
+          >{{ expired ? 'Preview expired. ' : '' }}Review a fresh preview before confirming.</small
+        ><button [disabled]="b.busy() || !!c.errors.length" (click)="expired = false; b.review()">
+          Preview order
+        </button>
+      }
+    </div>
+  }
+} @else {
+  <button (click)="b.update()">Load cart</button>
+}

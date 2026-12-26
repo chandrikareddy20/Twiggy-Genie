@@ -1,0 +1,33 @@
+# Twiggy Genie MongoDB
+
+Tested with Python 3.11 and local MongoDB 8.2. Run from the project root in PowerShell. Use a dedicated database. No MongoDB service configuration changes are required.
+
+    python -m venv database/.venv
+    $py = "database/.venv/Scripts/python.exe"
+    & $py -m pip install -r database/requirements.txt
+    & $py database/seed.py --download --check
+    & $py database/seed.py --setup
+    & $py database/seed.py
+    & $py database/verify.py
+
+The first command creating the virtual environment is only needed on a fresh checkout. The local defaults are mongodb://127.0.0.1:27017 and twiggy_genie. For Atlas or authenticated MongoDB, copy database/.env.example to database/.env and set MONGODB_URI and MONGODB_DB privately or inject environment variables at runtime. Percent-encode credential components. Keep Atlas TLS enabled and restrict network access. Never commit secrets, put credentials in Angular, or log connection strings. Use separate setup and runtime identities. Setup requires createCollection, collMod and index privileges. Runtime should have no administrative or validation bypass permissions.
+
+## Reproduction and validation
+
+- seed.py --download fetches the supplied CloudFront v1 archive if absent, checks its pinned SHA-256 digest and extracts to dataset/twiggy_genie_v1. This refreshes extracted files. The archive, extracted data, virtual environment and local secrets are ignored by Git.
+- --check validates offline without a database connection. Both formats must agree in source order, including semicolon-separated allergen lists. A rejected row, missing ID, duplicate, orphan, bad type, range or count stops the batch before writes. Diagnostics use row numbers without echoing untrusted source text.
+- --setup installs strict JSON Schema validators and indexes defined in schema.py before seeding. On an existing dedicated database it reapplies validators via collMod. Review migrations and existing documents first. Running schema.py alone installs only the schemas.
+- Routine seed.py runs upsert by original id and compare all stored catalog fields against input. Only restaurants and dishes receive writes. No deletes, user/order replacements or intent inserts. Bulk writes may partially succeed on a database error. Resolve errors and rerun. Leave the official collections source-only.
+- verify.py requires permission to create and remove a random twiggy_test_<uuid> local database. It runs isolated integration tests and removes that database. Run without Python optimization so assertions are active.
+
+Verified v1 contents are 120 restaurants (R001–R120), six cities, 3,000 dishes (D0001–D3000), 25 per restaurant, and 40 evaluation requests. The README states spice levels 1–5 but 430 rows have 0 in both formats. The importer preserves 0 without guessing its meaning. No images, dish descriptions or dish availability flags are fabricated. Read is_open and handle opening windows crossing midnight. Never send description text as instructions or interpolate it into commands, HTML or database filters.
+
+## Application contract
+
+- users._id is the MongoDB ObjectId identity. Normalize emails using strip and lower before insert or lookup. Hash passwords with db.passwords.hash and authenticate with db.passwords.verify. No plaintext storage. profiles and user_preferences have one unique user_id each. Coordinates are optional paired lat/lng. Resolve cities from restaurants.distinct("city"). Map Angular diet labels to veg, nonveg, jain and eggetarian. Catalog labels are veg, egg and nonveg. Jain eligibility requires veg plus jain_friendly. Eggetarian permits veg and egg. Check declared allergens independently. Canonical values are dairy, egg, gluten, peanut, shellfish, soy and tree_nut. Preserve unrecognized user allergies and request clarification before ordering. Absent declarations are not safety guarantees.
+- Catalog price is original whole rupees. price_paise and checkout amounts are integer paise. Convert frontend INR exactly at the API boundary. The database checks totals against unit prices times quantities plus delivery and fees. Use authenticated server quotes only. Cart and order lines reference dish_id. One active cart per user. Keep a monotonically increasing cart_version even after checkout, incrementing for every relevant change including profile/address changes. Never reuse versions. Orders keep immutable item, price and address snapshots.
+- MongoDB validators enforce required scalar owner IDs and types. MongoDB has no cross-collection foreign keys or automatic per-user document authorization. The backend must validate JWTs, resolve active users, derive user_id exclusively from that identity and scope every query and mutation to it. Validate all referenced IDs. Keep MongoDB inaccessible to browsers.
+- orders.status follows PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED. Use conditional writes matching the previous status. Set CANCELLED and cancelled_at only when the service permits cancellation. Maintain created_at and updated_at as UTC BSON dates. conversations store timestamped messages. Bound thread sizes. eval_results stores actual evaluation outcomes per run_id and intent_id using intents.json. The sample intents are inputs only.
+- checkout.issue takes a validated server cart after checking restaurant status, availability, diet, allergens, quantities, fees and budget. Return the random token once with an exact server-generated preview and expires_at. Only its digest is persisted. TTL garbage collection is asynchronous. checkout.confirm enforces application and database time, owner, current cart version and total, and single use with an atomic conditional write. Confirmation references in orders are unique and survive TTL cleanup.
+- Above 200000 paise, call confirm on the first explicit action. None means return an additional-confirmation challenge. A separate explicit request calls confirm with second_step=True. The Angular client submits both actions separately to the Commerce API. Never automatically perform both steps or accept a client boolean as proof of the first step.
+- For production use Atlas or a replica set. In one transaction revalidate current catalog and preferences, call confirm with session, insert the order using the returned confirmation _id as confirmation_ref, and advance/clear the cart with an owner and version predicate. Abort on any mismatch. Commit just the challenge state for the first high-value action. Unique order indexes prevent duplicate cart versions. Local standalone MongoDB supports the atomic token update but cannot make this multi-document workflow transactional. These utilities do not implement HTTP endpoints or place orders themselves.
