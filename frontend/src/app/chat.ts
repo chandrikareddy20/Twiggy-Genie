@@ -1,4 +1,4 @@
-import { Component, inject, ViewChild, ElementRef } from '@angular/core';
+import { Component, ChangeDetectorRef, NgZone, inject, ViewChild, ElementRef } from '@angular/core';
 import { HttpEventType } from '@angular/common/http';
 import { RouterLink } from '@angular/router';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
@@ -31,7 +31,19 @@ export class Chat {
     this.preview = '';
   }
   sub?: Subscription;
-  mic: any;
+  private zone = inject(NgZone);
+  private changes = inject(ChangeDetectorRef);
+  private mic?: { abort(): void; stop(): void };
+  private voiceSession = 0;
+  private stopTimer?: number;
+  private statusText = '';
+  get voiceStatus() {
+    return this.statusText;
+  }
+  set voiceStatus(value: string) {
+    this.statusText = value;
+    this.changes.markForCheck();
+  }
   listening = false;
   voiceLang = 'en-IN';
   readAloud = false;
@@ -110,7 +122,7 @@ export class Chat {
   }
   stop() {
     this.sub?.unsubscribe();
-    this.mic?.abort();
+    this.cancelVoice();
     this.tracking?.abort();
     this.liveStatus = '';
     if (this.speechAvailable) window.speechSynthesis.cancel();
@@ -118,37 +130,112 @@ export class Chat {
   ngOnDestroy() {
     this.stop();
   }
-  voice() {
+  private cancelVoice() {
+    ++this.voiceSession;
+    window.clearTimeout(this.stopTimer);
+    const mic = this.mic;
+    this.mic = undefined;
+    this.listening = false;
+    this.voiceStatus = '';
+    mic?.abort();
+  }
+
+  async voice() {
+    if (this.running) return;
     if (this.listening) {
+      if (!this.mic) return this.cancelVoice();
+      this.voiceStatus = 'Finishing dictation…';
+      window.clearTimeout(this.stopTimer);
+      this.stopTimer = window.setTimeout(() => this.cancelVoice(), 3000);
       this.mic.stop();
       return;
     }
-    const w = window as any,
-      Engine = w.SpeechRecognition || w.webkitSpeechRecognition;
-    if (!Engine) {
-      notice.set('Voice input unavailable in this browser. Type your message instead.');
+    const w = window as any;
+    const Engine = w.SpeechRecognition || w.webkitSpeechRecognition;
+    const fallback = /Windows/.test(navigator.userAgent)
+      ? ' You can also click the message box and press Windows + H.'
+      : ' You can also use keyboard dictation.';
+    if (!window.isSecureContext) {
+      this.voiceStatus = 'Open Genie on localhost, 127.0.0.1 or HTTPS to use the microphone.';
       return;
     }
-    const m = (this.mic = new Engine());
-    m.lang = this.voiceLang;
-    m.onresult = (e: any) => this.input.setValue(e.results[0][0].transcript);
-    m.onerror = () => notice.set('Voice input stopped. Check microphone permissions.');
-    m.onend = () => (this.listening = false);
+    if (!Engine || !navigator.mediaDevices?.getUserMedia) {
+      this.voiceStatus = 'Voice input is unavailable in this browser. Try Chrome.' + fallback;
+      return;
+    }
+    const session = ++this.voiceSession;
+    const current = () => session === this.voiceSession;
+    const finish = (message: string) =>
+      this.zone.run(() => {
+        if (!current()) return;
+        ++this.voiceSession;
+        window.clearTimeout(this.stopTimer);
+        this.mic = undefined;
+        this.listening = false;
+        this.voiceStatus = message;
+      });
+    const fail = (code: string) => {
+      const denied =
+        'Microphone blocked. Allow microphone access in site settings and system privacy settings, then retry.';
+      const device =
+        'No usable microphone. Check the selected input device and close other recording apps.';
+      const errors: Record<string, string> = {
+        NotAllowedError: denied,
+        SecurityError: denied,
+        'not-allowed': denied,
+        NotFoundError: device,
+        NotReadableError: device,
+        'audio-capture': device,
+        'no-speech': 'No speech detected. Try again and speak after Listening appears.',
+        network:
+          'The browser could not reach its speech service. Check your connection.' + fallback,
+        'service-not-allowed':
+          'Speech recognition is disabled in this browser. Try Chrome.' + fallback,
+        'language-not-supported': 'Choose another voice language and try again.',
+      };
+      finish(errors[code] || 'Voice input stopped. Try again.' + fallback);
+    };
+    this.listening = true;
+    this.voiceStatus = 'Checking microphone access…';
+    if (this.speechAvailable) window.speechSynthesis.cancel();
     try {
-      this.listening = true;
-      m.start();
-    } catch {
-      this.listening = false;
-      notice.set('Could not start the microphone. Type your request instead.');
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream.getTracks().forEach((track) => track.stop());
+      if (!current()) return;
+      const mic = new Engine();
+      this.mic = mic;
+      mic.lang = this.voiceLang;
+      mic.interimResults = true;
+      mic.continuous = false;
+      const draft = this.input.value.trimEnd();
+      let heard = false;
+      this.voiceStatus = 'Starting microphone…';
+      mic.onstart = () =>
+        this.zone.run(() => {
+          if (current()) this.voiceStatus = 'Listening… Speak now.';
+        });
+      mic.onresult = (event: any) =>
+        this.zone.run(() => {
+          if (!current()) return;
+          const text = Array.from(event.results, (result: any) => result[0].transcript)
+            .join(' ')
+            .trim();
+          if (!text) return;
+          heard = true;
+          this.input.setValue([draft, text].filter(Boolean).join(' '));
+        });
+      mic.onerror = (event: { error: string }) => fail(event.error);
+      mic.onend = () =>
+        finish(heard ? 'Review your message before sending.' : 'No speech detected. Try again.');
+      mic.start();
+    } catch (error) {
+      fail(error instanceof Error ? error.name : '');
     }
   }
   send(value = this.input.value) {
     const text = value.trim();
     if (!text || this.running || this.b.busy()) return;
-    if (this.listening) {
-      this.mic.abort();
-      this.listening = false;
-    }
+    this.cancelVoice();
     this.input.reset();
     const reply: Message = { role: 'assistant', text: '', tools: [], dishes: [] };
     this.messages.push({ role: 'user', text }, reply);

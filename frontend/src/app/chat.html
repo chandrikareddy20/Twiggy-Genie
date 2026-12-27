@@ -62,19 +62,25 @@
       <small role="status">Delivery · {{ liveStatus }}</small>
     }
     <div class="actions filters">
-      <select aria-label="Voice language" #language (change)="voiceLang = language.value">
+      <select
+        [disabled]="listening"
+        aria-label="Voice language"
+        #language
+        (change)="voiceLang = language.value"
+      >
         <option value="en-IN">English / Hinglish</option>
         <option value="hi-IN">हिन्दी</option>
       </select>
       @if (speechAvailable) {
         <label><input type="checkbox" #tts (change)="readAloud = tts.checked" /> Read aloud</label>
       }
-      @if (listening) {
-        <small role="status">Listening… Review the text before sending.</small>
+      @if (voiceStatus) {
+        <small role="status">{{ voiceStatus }}</small>
       }
     </div>
     <form class="actions composer" (submit)="$event.preventDefault(); send()">
       <input
+        [readonly]="listening"
         [formControl]="input"
         aria-label="Message Genie"
         placeholder="Ask Genie anything about food…"
@@ -82,10 +88,12 @@
       <button
         type="button"
         class="light"
+        [disabled]="running"
+        [attr.aria-pressed]="listening"
         (click)="voice()"
         [attr.aria-label]="listening ? 'Stop microphone' : 'Microphone'"
       >
-        {{ listening ? 'Stop mic' : '🎙' }}
+        {{ listening ? 'Stop mic' : '🎙 Mic' }}
       </button>
       @if (running) {
         <button type="button" (click)="stop()">Stop</button>
