@@ -2,12 +2,21 @@
   @if (landing) {
     <section class="hero">
       <div>
-        <span class="badge">✦ &nbsp; AI-powered food delivery</span>
-        <h1>Your cravings.<br />Our AI.<br /><em>One conversation.</em></h1>
-        <p>
-          Tell Genie what you’re hungry for. Find dishes that fit your taste, diet and budget, all
-          in one chat.
-        </p>
+        @if (preview) {
+          <span class="badge">120 restaurants across 6 cities</span>
+          <h1>Find your next<br /><em>favourite dish.</em></h1>
+          <p>
+            Explore menus, prices and declared allergens. Sign-in, chat and ordering are unavailable
+            in this preview.
+          </p>
+        } @else {
+          <span class="badge">✦ &nbsp; AI-powered food delivery</span>
+          <h1>Your cravings.<br />Our AI.<br /><em>One conversation.</em></h1>
+          <p>
+            Tell Genie what you’re hungry for. Find dishes that fit your taste, diet and budget, all
+            in one chat.
+          </p>
+        }
         <div class="actions">
           <a class="btn" routerLink="/restaurants"
             ><svg
@@ -21,7 +30,10 @@
               <circle cx="10" cy="10" r="7" />
               <path d="m15 15 6 6" /></svg
             >Search food</a
-          ><a class="btn dark" routerLink="/genie">✦ &nbsp; Ask Genie</a>
+          >
+          @if (!preview) {
+            <a class="btn dark" routerLink="/genie">✦ &nbsp; Ask Genie</a>
+          }
         </div>
       </div>
       <div class="art">
@@ -43,7 +55,10 @@
           aria-label="Search"
           placeholder="Search food or restaurants"
           formControlName="q"
-        /><button>Search</button><a class="btn dark" routerLink="/genie">✦ Ask Genie</a>
+        /><button>Search</button>
+        @if (!preview) {
+          <a class="btn dark" routerLink="/genie">✦ Ask Genie</a>
+        }
       </div>
       <div class="actions filters">
         @for (k of keys; track k) {
@@ -100,23 +115,15 @@
       <p>No matches found. Try another search.</p>
     }
     @if (dishes.length && !id) {
-      <h2>Recommended dishes</h2>
+      <h2>{{ home ? 'Search results' : 'Recommended dishes' }}</h2>
     }
     <div class="grid">
       @for (d of dishes; track d.id) {
         <dish-card [d]="d" />
       }
     </div>
-    @if (home && previous.length) {
-      <h2>From your past orders</h2>
-      <div class="grid">
-        @for (d of previous; track d.id) {
-          <dish-card [d]="d" />
-        }
-      </div>
-    }
   }
-  @if (landing) {
+  @if (landing && !preview) {
     <h2>How Genie works</h2>
     <div class="grid">
       <section class="card">

@@ -1,11 +1,15 @@
-import { Component, inject } from '@angular/core';
+import { Component, ElementRef, inject } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Auth, Profiles, Basket, notice } from './api';
+import { DeliveryMap } from './delivery-map';
 import { finalize } from 'rxjs';
-@Component({ imports: [ReactiveFormsModule, RouterLink], templateUrl: 'account.html' })
+@Component({ imports: [ReactiveFormsModule, RouterLink, DeliveryMap], templateUrl: 'account.html' })
 export class Account {
+  host: ElementRef<HTMLElement> = inject(ElementRef);
+
   route = inject(ActivatedRoute);
+  mapOpen = this.route.snapshot.fragment === 'delivery';
   router = inject(Router);
   auth = inject(Auth);
   profiles = inject(Profiles);
@@ -17,23 +21,34 @@ export class Account {
   cities: string[] = [];
   show = false;
   busy = false;
+  locationBusy = false;
+  locationError = '';
   ready = !this.edit;
   success = '';
   fb = inject(FormBuilder);
   required = Validators.required;
   form = this.fb.group({
-    name: ['', this.login ? [] : [Validators.pattern(/\S/), this.required]],
+    name: [
+      '',
+      this.login ? [] : [Validators.pattern(/\S/), Validators.maxLength(150), this.required],
+    ],
     email: ['', this.edit ? [] : [Validators.email, this.required]],
-    password: ['', this.edit ? [] : [this.required, Validators.minLength(this.register ? 8 : 1)]],
+    password: [
+      '',
+      this.edit ? [] : [this.required, Validators.minLength(8), Validators.maxLength(256)],
+    ],
     confirm: ['', this.register ? this.required : []],
     remember: false,
     city: ['', this.login ? [] : this.required],
-    address: ['', this.edit ? this.required : []],
+    address: ['', Validators.maxLength(500)],
     latitude: [null as number | null, [Validators.min(-90), Validators.max(90)]],
     longitude: [null as number | null, [Validators.min(-180), Validators.max(180)]],
     diet: ['', this.edit ? this.required : []],
     allergies: '',
-    budget: [300, [Validators.min(1), this.required]],
+    budget: [
+      300,
+      [Validators.min(1), Validators.max(1000000), Validators.pattern(/^\d+$/), this.required],
+    ],
     spice: 'Medium',
     cuisines: '',
     language: 'English',
@@ -61,13 +76,63 @@ export class Account {
         error: () => {},
       });
   }
+  setPoint(point: { latitude: number; longitude: number }) {
+    this.form.patchValue(point);
+    this.locationError = '';
+    this.success = '';
+  }
+  useCurrentLocation() {
+    this.locationError = '';
+    if (!navigator.geolocation) {
+      this.locationError = 'Location is not supported by this browser.';
+      return;
+    }
+    this.locationBusy = true;
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => {
+        this.setPoint({ latitude: coords.latitude, longitude: coords.longitude });
+        this.mapOpen = true;
+        this.locationBusy = false;
+      },
+      (error) => {
+        this.locationError =
+          error.code === error.PERMISSION_DENIED
+            ? 'Location permission was denied. You can enter coordinates manually.'
+            : 'Could not get your location. Try again or enter coordinates manually.';
+        this.locationBusy = false;
+      },
+      { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 },
+    );
+  }
+  invalid(name: keyof typeof this.form.controls) {
+    const field = this.form.controls[name];
+    return field.touched && field.invalid;
+  }
+  get missingCoordinate() {
+    const { latitude, longitude } = this.form.getRawValue();
+    return (latitude == null) !== (longitude == null);
+  }
   save() {
+    if (this.busy || !this.ready) return;
     this.form.markAllAsTouched();
     this.success = '';
     const { email, password, confirm, remember, allergies, cuisines, ...p } =
       this.form.getRawValue();
-    if (this.busy || this.form.invalid || !this.ready || (this.register && password !== confirm))
+    const mismatch = this.register && password !== confirm;
+    if (this.form.invalid || mismatch || this.missingCoordinate) {
+      const target = Array.from(
+        this.host.nativeElement.querySelectorAll<HTMLElement>('[formControlName]'),
+      ).find((el) => {
+        const name = el.getAttribute('formControlName')!;
+        return (
+          this.form.get(name)?.invalid ||
+          (name === 'confirm' && mismatch) ||
+          (this.missingCoordinate && name === (p.latitude == null ? 'latitude' : 'longitude'))
+        );
+      });
+      target?.focus();
       return;
+    }
     this.busy = true;
     notice.set('');
     const done = () => (this.busy = false),
@@ -81,7 +146,7 @@ export class Account {
             this.auth.session(r.token, !!remember);
             const next = this.route.snapshot.queryParams['next'];
             this.router.navigateByUrl(
-              /^\/(group|genie|orders|cart|home|menu|restaurants|profile|settings|track|confirm)([/?]|$)/.test(
+              /^\/(group|genie|orders|cart|menu|restaurants|profile|settings|track|confirm)([/?]|$)/.test(
                 next,
               )
                 ? next

@@ -51,11 +51,13 @@ log = logging.getLogger("uvicorn.error")
 active = set()
 requests_by_user = defaultdict(deque)
 pending = {}
+MESSAGE_LIMIT = max(1, int(os.getenv("GENIE_MESSAGE_CHARS", "6000")))
+CHAT_RATE = max(1, int(os.getenv("GENIE_MESSAGES_PER_MINUTE", "120")))
 
 
 class Turn(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    message: str = Field(min_length=1, max_length=1500)
+    message: str = Field(min_length=1, max_length=MESSAGE_LIMIT)
     requestId: UUID
     threadId: UUID | None = None
     replyTo: UUID | None = None
@@ -144,8 +146,10 @@ async def chat(request: Request):
         raw = bytearray()
         async for block in request.stream():
             raw.extend(block)
-            if len(raw) > 8192:
+            if len(raw) > 12 * MESSAGE_LIMIT + 1024:
                 return error("Message too large", 413)
+        if len(raw) == 0:
+            return error("Empty message", 422)
         turn = Turn.model_validate_json(raw)
         text = turn.message.strip()
         if not text or re.search(
@@ -157,7 +161,7 @@ async def chat(request: Request):
     times = requests_by_user[uid]
     while times and times[0] < monotonic() - 60:
         times.popleft()
-    if len(times) >= 30:
+    if len(times) >= CHAT_RATE:
         return error("Chat rate limit reached. Try again shortly.", 429)
     times.append(monotonic())
     if uid in active:

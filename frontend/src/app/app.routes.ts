@@ -1,3 +1,4 @@
+import { preview } from './preview';
 import { Routes } from '@angular/router';
 import { guard } from './api';
 import { Explore } from './explore';
@@ -7,6 +8,7 @@ import { GroupPage } from './group';
 import { Chat } from './chat';
 export const routes: Routes = [
   ...['', 'restaurants', 'menu/:id'].map((path) => ({ path, component: Explore })),
+  ...(preview ? [{ path: '**', redirectTo: '' }] : []),
   ...['login', 'register'].map((path) => ({ path, component: Account })),
   { path: 'home', component: Explore, canActivate: [guard] },
   ...['settings', 'profile'].map((path) => ({ path, component: Account, canActivate: [guard] })),

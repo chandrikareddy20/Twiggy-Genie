@@ -216,8 +216,10 @@ def local(text):
             p.action = "order"
     if re.search(r"\bget me\b", s):
         p.action = "order"
-    if p.action == "search" and re.search(r"\btwo (dosa|paneer|biryani)", s):
-        p.quantity = 2
+    portions = re.search(r"\b(one|two|three|four|five|six|[1-9]\d?)\s+(?:" + words + r")\b", s)
+    if portions and p.quantity is None and p.action in ("search", "order", "add"):
+        n = portions[1]
+        p.quantity = int(n) if n.isdigit() else "zero one two three four five six".split().index(n)
     if p.action == "replace" and "less spicy" in s:
         p.spice = "less"
     return p

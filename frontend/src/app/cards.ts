@@ -1,3 +1,4 @@
+import { preview } from './preview';
 import { Component, Input, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Basket, Profiles } from './api';
@@ -70,8 +71,12 @@ export class RestaurantCard {
       }
       <div class="row price">
         <b>₹{{ d.price }}</b>
-        @if (b.qty(d.id)) {
-          <quantity [id]="d.id" [count]="b.qty(d.id)" />
+        @if (preview) {
+          <small>{{ d.available ? 'Menu price' : 'Unavailable' }}</small>
+        } @else if (b.qty(d.id)) {
+          <quantity [id]="d.id" [count]="b.qty(d.id)" /><a class="btn light" routerLink="/confirm"
+            >Order now →</a
+          >
         } @else {
           <button
             [disabled]="b.busy() || !d.available || !d.restaurant.open || !!d.warnings.length"
@@ -85,19 +90,38 @@ export class RestaurantCard {
   </article>`,
 })
 export class DishCard {
+  preview = preview;
   @Input() d!: Dish;
   b = inject(Basket);
   profiles = inject(Profiles);
   warnings() {
     const p = this.profiles.current(),
       d = this.d,
-      w = [...d.warnings];
+      // Keep the server's warning visible while the profile is being reloaded
+      // after login. Once loaded, recompute it to avoid stale diet warnings.
+      w = d.warnings.map((warning) =>
+        warning.toLowerCase() === 'diet conflict' ? 'Conflicts with your diet' : warning,
+      );
     if (p) {
-      if ((p.diet === 'Vegetarian' && !d.veg) || (p.diet === 'Jain' && !d.jain))
+      for (let i = w.length - 1; i >= 0; i--)
+        if (w[i].toLowerCase() === 'conflicts with your diet') w.splice(i, 1);
+      const diet = p.diet.toLowerCase();
+      const dietConflict =
+        ((diet === 'vegetarian' || diet === 'veg') && !d.veg) ||
+        (diet === 'jain' && !d.jain) ||
+        (diet === 'eggetarian' && d.vegType === 'nonveg');
+      if (dietConflict) {
         w.push('Conflicts with your diet');
-      for (const a of d.allergens)
-        if (p.allergies.some((x) => x.toLowerCase() === a.toLowerCase()))
+      }
+      for (const a of d.allergens) {
+        const declared = w.some(
+          (warning) =>
+            warning.toLowerCase().includes('allergen') &&
+            warning.toLowerCase().includes(a.toLowerCase()),
+        );
+        if (!declared && p.allergies.some((x) => x.toLowerCase() === a.toLowerCase()))
           w.push('Allergy conflict · ' + a);
+      }
     }
     return w;
   }

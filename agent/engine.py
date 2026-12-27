@@ -407,12 +407,10 @@ class Genie:
             for i in o["items"]
         )
         selected = self.s.get("selection", {})
-        fixed = c["items"][0]["dish"]["restaurant"]["id"] if c["items"] else None
         restaurants = [
             x
             for x in restaurants
-            if (not fixed or x["id"] == fixed)
-            and (
+            if (
                 not r.get("restaurant")
                 or r["restaurant"].lower() in x["name"].lower()
                 or r["restaurant"].lower() == x["id"].lower()
@@ -491,8 +489,6 @@ class Genie:
                 terms.append("allergen exclusions")
             if r.get("minutes"):
                 terms.append(f"{r['minutes']} min")
-            if fixed:
-                terms.append("current restaurant")
             return self.say(
                 "I found no match in the menus checked for "
                 + ", ".join(terms)

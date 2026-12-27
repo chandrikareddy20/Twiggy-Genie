@@ -1,4 +1,4 @@
-import { Component, inject } from '@angular/core';
+import { Component, OnDestroy, inject } from '@angular/core';
 import { RouterLink, ActivatedRoute, Router } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
@@ -16,6 +16,7 @@ interface Group {
     label: string;
     mine: boolean;
     dishId: string;
+    restaurant: string;
     name: string;
     quantity: number;
     subtotal: number;
@@ -27,7 +28,7 @@ interface Group {
     <h1>Group order</h1>
     @if (!group) {
       <p>
-        Start with an empty cart. Everyone adds their own items from one restaurant. The organizer
+        Start with an empty cart. Everyone adds their own items from any open restaurant in the delivery city. The organizer
         pays and confirms.
       </p>
       <button [disabled]="busy" (click)="create()">Create group</button>
@@ -45,7 +46,7 @@ interface Group {
           }
           @for (line of group.entries; track $index) {
             <div class="line">
-              <b>{{ line.mine ? 'You' : line.label }}</b> · {{ line.quantity }} × {{ line.name }} ·
+              <b>{{ line.mine ? 'You' : line.label }}</b> · {{ line.quantity }} × {{ line.name }} ({{ line.restaurant }}) ·
               ₹{{ line.subtotal }}
               @if (line.mine) {
                 <div class="actions">
@@ -58,6 +59,13 @@ interface Group {
             </div>
           }
           <b>Total including fees · ₹{{ group.total }}</b>
+          @if (shares.length) {
+            <h3>Suggested split</h3>
+            <p>Each person covers their dishes. Shared fees are divided equally among contributors. Settle separately.</p>
+            @for (share of shares; track share.label) {
+              <div class="line">{{ share.mine ? 'You' : share.label }} · ₹{{ share.amount }}</div>
+            }
+          }
           <button class="light" (click)="refresh()" [disabled]="busy">Refresh contributions</button>
           @if (group.organizer) {
             @if (group.entries.length) {
@@ -90,7 +98,7 @@ interface Group {
     }
   </div>`,
 })
-export class GroupPage {
+export class GroupPage implements OnDestroy {
   http = inject(HttpClient);
   basket = inject(Basket);
   auth = inject(Auth);
@@ -105,6 +113,7 @@ export class GroupPage {
   dishes: Dish[] = [];
   restaurant = new FormControl('');
   url = base + '/groups';
+  pollTimer?: number;
   constructor() {
     const code = this.route.snapshot.fragment;
     if (code) {
@@ -115,6 +124,9 @@ export class GroupPage {
       this.router.navigate(['/login'], { queryParams: { next: '/group' } });
       return;
     }
+    this.pollTimer = window.setInterval(() => {
+      if (this.group && !this.busy) this.refresh();
+    }, 5000);
     const pending = sessionStorage.getItem('twiggyInvite');
     if (pending) {
       sessionStorage.removeItem('twiggyInvite');
@@ -124,11 +136,37 @@ export class GroupPage {
       .search({ available: 'true' })
       .subscribe({ next: (data) => (this.restaurants = data.restaurants), error: () => {} });
   }
+  ngOnDestroy() {
+    if (this.pollTimer !== undefined) window.clearInterval(this.pollTimer);
+  }
+  shares: { label: string; mine: boolean; amount: string }[] = [];
+
+  split(group: Group) {
+    const members = new Map<string, { mine: boolean; paise: number }>();
+    let fees = Math.round(group.total * 100);
+    for (const line of group.entries) {
+      const cost = Math.round(line.subtotal * 100);
+      fees -= cost;
+      const previous = members.get(line.label)?.paise ?? 0;
+      members.set(line.label, { mine: line.mine, paise: previous + cost });
+    }
+    const count = members.size;
+    if (!count) return [];
+    const base = Math.floor(fees / count);
+    const extra = fees - base * count;
+    return [...members].sort(([a], [b]) => a.localeCompare(b, 'en')).map(([label, member], i) => ({
+      label,
+      mine: member.mine,
+      amount: ((member.paise + base + Number(i < extra)) / 100).toFixed(2),
+    }));
+  }
+
   request(req: Observable<Group>) {
     this.busy = true;
     req.pipe(finalize(() => (this.busy = false))).subscribe({
       next: (g) => {
         this.group = g;
+        this.shares = this.split(g);
         sessionStorage.setItem('twiggyGroup', g.id);
         if (g.invite)
           sessionStorage.setItem('invite-' + g.id, location.origin + '/group#' + g.invite);

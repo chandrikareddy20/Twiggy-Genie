@@ -58,6 +58,18 @@ The root .env.example is a reference. Per-service settings are loaded by the cor
 - Copy agent/.env.example to agent/.env if needed. Configure GEMINI_API_KEY privately, GEMINI_MODEL, MCP_URL, COMMERCE_URL, CHAT_ORIGINS and GENIE_STATE_DIR. For limited offline-language testing without a key set GENIE_LOCAL_MODE=1. Commerce, MongoDB and MCP still run for real. The default model is gemini-2.5-flash.
 - Vercel requires public COMMERCE_ORIGIN and GENIE_ORIGIN. Keep keys out of browser configuration.
 
+### Start everything with one command
+
+On Windows PowerShell, run this from the repository root:
+
+```powershell
+.\start.ps1
+```
+
+This starts the Commerce API, MCP server, Genie agent, and Angular frontend, waits for their health endpoints, then opens the app at `http://127.0.0.1:4200`. Keep that terminal open while using the app; press Ctrl+C there to stop the services started by the launcher. Services that were already healthy are reused and are left running when the launcher stops.
+
+For individual debugging, start services in separate terminals as described below.
+
 ### Start each service in its own terminal
 
 From the repository root, run each block in a fresh terminal.
@@ -123,7 +135,7 @@ Additional tools are update_cart, remove_from_cart, clear_cart, replace_cart_ite
 - Browser voice recognition places editable text in the input. Text-to-speech is optional. Speech still uses the same approval workflow.
 - Hindi and Hinglish support covers common phrases. Exact backend receipts stay unchanged. The local parser is limited and the broader Gemini path needs a live test.
 - Saved preferences, favourites and successful orders influence suggestions after validation. Meal ranking uses India time. No weather data is invented.
-- Chat streams status changes through authenticated SSE. Group invitations allow authenticated participants to add contributions to a single restaurant cart. Guests see labels and amounts, and the organizer alone can confirm. No group payment splitting.
+- Chat streams status changes through authenticated SSE. Group invitations allow authenticated participants to add contributions to a shared multi-restaurant cart. Guests see labels and amounts, and the organizer alone can confirm. No group payment splitting.
 - See [COMPLIANCE.md](COMPLIANCE.md) for test boundaries and unresolved risks.
 
 ## Tests and recorded evaluation
@@ -176,3 +188,15 @@ The original parser passed 16 cases. Case 8 failed because a noun phrase lacked 
 **What genuine failure was fixed?** Case 8 went from no tool execution to an approved two-unit order after correcting phrase and quantity extraction.
 
 **How is user data isolated?** JWT subjects scope database queries. MCP clients are request-scoped, agent state is partitioned by verified identity, and group membership grants limited contribution access only.
+
+## Local chat and group bills
+
+Set GENIE_MESSAGE_CHARS (default 6000) and GENIE_MESSAGES_PER_MINUTE (default 120 per user) in agent/.env and restart the chat service to change the limits. The existing Commerce API limits still apply. Hindi and Hinglish examples include “दो समोसा दिखाओ”, “मिठाई २५० रुपये तक दिखाओ” and “cart dikhao”.
+
+The group page assigns each contributor their own dishes and an equal share of fees. It allocates leftover paise in label order. Participants settle separately. One checkout can include multiple restaurants in the delivery city. It has one approval flow, one set of fees, one simulated status and one cancellation. ETA is the longest quoted estimate.
+
+## Netlify catalog preview
+
+[Browse the public menu preview](https://twiggy-genie-chandrika.netlify.app). It serves a snapshot of the public catalog, with search, filters and restaurant menus. Authentication, chat and checkout require the backend services. This site was deployed manually and does not rebuild on GitHub pushes.
+
+To reproduce the preview, start Commerce locally with the catalog loaded and run `npm.cmd --prefix frontend run build:preview`. Publish only `frontend/dist/frontend/browser` to Netlify. For the full application use the regular build with the service origins described in DEPLOYMENT.md.

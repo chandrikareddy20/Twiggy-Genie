@@ -28,7 +28,7 @@ MCP uses one stateless Streamable HTTP endpoint at /mcp. An HTTP bearer is valid
 | users | ObjectId owner, unique normalized email, password hash |
 | profiles, user_preferences | One of each per owner, delivery city, optional coordinates, diet, exclusions, default paise budget |
 | restaurants, dishes | Unique official IDs, dish.restaurant_id references restaurant.id, raw rupees and integer paise, availability and declared ingredients |
-| carts | One active cart per user, single restaurant, versioned quantities, validated prices, totals and address |
+| carts | One active cart per user, multiple restaurants in one delivery city, versioned quantities, validated prices, totals and address |
 | confirmations | Token digest, owner, version, amount, expiry, consumed and high-value state |
 | orders | Unique confirmation and owner/version, item price snapshots, address, status and creation time |
 | conversations, eval_results | Reserved database schemas. Current agent uses its own protected directory and evaluations write local reports |

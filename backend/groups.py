@@ -29,6 +29,7 @@ class Entry(BaseModel):
     label: str
     mine: bool
     dishId: str
+    restaurant: str
     name: str
     quantity: int
     subtotal: float
@@ -90,6 +91,8 @@ def checkout_lock(uid):
 def view(g, uid, cart, invite=None):
     costs = {i["dish_id"]: i["unit_price_paise"] for i in cart["items"]}
     entries = []
+    lines, _ = shop.materialize(cart["items"], profile(uid), history=True)
+    dishes = {line["dish"]["id"]: line["dish"] for line in lines}
     for e in g["entries"]:
         ensure(e["dish"] in costs, "Group changed. Refresh.", 409)
         entries.append(
@@ -99,7 +102,8 @@ def view(g, uid, cart, invite=None):
                 else f"Guest {g['members'].index(e['member'])}",
                 mine=e["member"] == uid,
                 dishId=e["dish"],
-                name=db.dishes.find_one({"id": e["dish"]})["name"],
+                name=dishes[e["dish"]]["name"],
+                restaurant=dishes[e["dish"]]["restaurant"]["name"],
                 quantity=e["quantity"],
                 subtotal=costs[e["dish"]] * e["quantity"] / 100,
             )

@@ -1,3 +1,5 @@
+import { preview } from './preview';
+import { map } from 'rxjs';
 import { inject, Injectable, signal } from '@angular/core';
 import { HttpClient, HttpInterceptorFn, HttpParams } from '@angular/common/http';
 import { Router, CanActivateFn } from '@angular/router';
@@ -87,6 +89,43 @@ export class Profiles extends Api {
 @Injectable({ providedIn: 'root' })
 export class Restaurants extends Api {
   search(filters: Record<string, string>) {
+    if (preview)
+      return this.http.get<Catalog>('/catalog.json').pipe(
+        map((c) => {
+          const f = filters;
+          const matches = c.dishes.filter((d) => {
+            const r = d.restaurant;
+            return (
+              (!f['q'] ||
+                [d.name, r.name, r.location, r.cuisine]
+                  .join(' ')
+                  .toLowerCase()
+                  .includes(f['q'].trim().toLowerCase())) &&
+              (!f['cuisine'] || r.cuisine === f['cuisine']) &&
+              (!f['spice'] || d.spice === f['spice']) &&
+              (!f['maxPrice'] || d.price <= +f['maxPrice']) &&
+              (!f['minRating'] || r.rating >= +f['minRating']) &&
+              (!f['diet'] ||
+                f['diet'] === 'Non-vegetarian' ||
+                (f['diet'] === 'Jain'
+                  ? d.jain && d.veg
+                  : f['diet'] === 'Eggetarian'
+                    ? d.vegType !== 'nonveg'
+                    : d.veg))
+            );
+          });
+          if (f['sort'] === 'Lowest price') matches.sort((a, b) => a.price - b.price);
+          const restaurants = [
+            ...new Map(matches.map((d) => [d.restaurant.id, d.restaurant])).values(),
+          ];
+          const featured = f['view'] === 'featured';
+          return {
+            restaurants: restaurants.slice(0, featured ? 8 : 120),
+            dishes: matches.slice(0, featured ? 8 : 50),
+            previous: [],
+          };
+        }),
+      );
     return this.get<Catalog>(
       '/restaurants?' +
         new HttpParams({
@@ -98,6 +137,14 @@ export class Restaurants extends Api {
 @Injectable({ providedIn: 'root' })
 export class Menus extends Api {
   load(id: string) {
+    if (preview)
+      return this.http.get<Catalog>('/catalog.json').pipe(
+        map((c) => {
+          const restaurant = c.restaurants.find((r) => r.id === id);
+          if (!restaurant) throw Error('Unknown restaurant');
+          return { restaurant, dishes: c.dishes.filter((d) => d.restaurant.id === id) };
+        }),
+      );
     return this.get<{ restaurant: Restaurant; dishes: Dish[] }>(
       '/restaurants/' + encodeURIComponent(id) + '/menu',
     );

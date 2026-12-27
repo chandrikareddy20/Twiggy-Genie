@@ -2,7 +2,7 @@
 @if (b.cart(); as c) {
   @for (i of c.items; track i.dish.id) {
     <div class="line">
-      <b>{{ i.dish.name }}</b> · ₹{{ i.dish.price * i.quantity }}
+      <b>{{ i.dish.name }} ({{ i.dish.restaurant.name }})</b> · ₹{{ i.dish.price * i.quantity }}
       <div class="row">
         <quantity [id]="i.dish.id" [count]="i.quantity" /><button
           class="light"
@@ -18,6 +18,7 @@
     <a routerLink="/restaurants">Browse restaurants →</a>
   }
   @if (c.items.length) {
+    <p><a routerLink="/settings" fragment="delivery">Set or change delivery location on map</a></p>
     <div class="stack">
       <div class="row">
         Subtotal <span>₹{{ c.subtotal }}</span>
@@ -40,14 +41,14 @@
       }
       <button class="light" [disabled]="b.busy()" (click)="b.clear()">Clear cart</button>
       @if (mode === 'cart') {
-        <a routerLink="/confirm" class="btn" (click)="b.review()">Preview order</a>
+        <button [disabled]="b.busy() || !!c.errors.length" routerLink="/confirm">Order now →</button>
       } @else if (b.preview(); as p) {
         <h3>Order preview</h3>
         <div class="preview">{{ p.text }}</div>
         <b>{{ p.restaurant }} · {{ p.eta == null ? 'ETA unavailable' : p.eta + ' min' }}</b
         >{{ p.address }}
         @for (l of p.items; track l.dish.id) {
-          <span>{{ l.quantity }} × {{ l.dish.name }}</span>
+          <span>{{ l.quantity }} × {{ l.dish.name }} ({{ l.dish.restaurant.name }})</span>
         }
         <b>Final total ₹{{ p.total }}</b
         >Expires {{ p.expiresAt | date: 'medium' }}

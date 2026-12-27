@@ -94,11 +94,31 @@ def restaurant(r, p, minutes):
     )
 
 
+def dish_image(d: dict) -> str:
+    """Choose the closest available bundled photo for a catalogue dish."""
+    name = d.get("name", "").casefold()
+    # Specific names come first: e.g. Paneer Tikka Salad should use the salad
+    # photo, and Prawn Curry should use the seafood photo.
+    categories = (
+        ("/6.jpg", ("dessert", "sweet", "cake", "brownie", "custard", "ice cream", "rasmalai", "gulab jamun", "kheer", "chikki")),
+        ("/0.jpg", ("salad", "sprout", "quinoa", "healthy bowl", "grain bowl")),
+        ("/5.jpg", ("sushi", "prawn", "shrimp", "crab", "seafood", "fish", "salmon")),
+        ("/4.jpg", ("noodle", "ramen", "hakka", "chow mein", "fried rice", "manchurian", "kung pao", "schezwan", "momo")),
+        ("/1.jpg", ("pizza",)),
+        ("/3.jpg", ("burger", "pav", "kathi roll", "wrap", "sandwich", "fries", "dabeli", "bhature", "puri", "paratha")),
+        ("/0.jpg", ("biryani", "rice", "khichdi", "curry", "paneer", "dosa", "idli", "vada", "upma", "thali", "chicken", "mutton", "dal", "rogan josh")),
+    )
+    for image, words in categories:
+        if any(word in name for word in words):
+            return image
+    return "/0.jpg"
+
+
 def dish(d, r, p):
     return dict(
         id=d["id"],
         name=d["name"],
-        image="/0.jpg",
+        image=dish_image(d),
         description="",
         price=d["price_paise"] / 100,
         rating=d["rating"],

@@ -32,6 +32,16 @@ def language(s):
 def translate(s):
     s = s.lower().strip().translate(str.maketrans("०१२३४५६७८९", "0123456789"))
     exact = {
+        "कार्ट दिखाओ": "view cart",
+        "cart dikhao": "view cart",
+        "मेरा ऑर्डर कहाँ है": "where is my food",
+        "mera order kaha hai": "where is my food",
+        "मेरा पिछला ऑर्डर": "last order",
+        "pichla order dikhao": "last order",
+        "इसे जोड़ो": "add it",
+        "ise jodo": "add it",
+        "नहीं": "decline",
+        "nahi": "decline",
         "हाँ ऑर्डर करो": "yes, place my order",
         "haan order karo": "yes, place my order",
         "फिर से पुष्टि करें": "confirm again",
@@ -62,7 +72,21 @@ def translate(s):
         r" no \1 ",
         s,
     )
+    s = re.sub(r"(\d+)\s*(?:रुपये|रुपए|rupaye|rs)?\s*(?:के अंदर|तक|ke andar|tak)", r" within \1 ", s)
+    s = re.sub(r"(दो|तीन|चार|do|teen|chaar|[2-9])\s+(?:लोगों? के लिए|logon? ke liye|ke liye)", r" for \1 ", s)
     for pattern, replacement in [
+        ("मीठा|मिठाई|meetha|mithai", "dessert"),
+        ("इडली", "idli"),
+        ("पिज़्ज़ा|पिज्जा", "pizza"),
+        ("बर्गर", "burger"),
+        ("चावल", "rice"),
+        ("दाल", "dal"),
+        ("समोसा", "samosa"),
+        ("नूडल्स", "noodles"),
+        ("कम तीखा|कम तीखी|kam teekha", "less spicy"),
+        ("चार|chaar", "four"),
+        ("तीन|teen", "three"),
+        ("दो|do(?=\s+(?:dosa|pizza|burger|biryani|chicken|idli|paneer|samosa))", "two"),
         ("शाकाहारी|शुद्ध शाकाहारी|shakahari|वेज", "vegetarian"),
         ("जैन", "jain"),
         ("एगेटेरियन", "eggetarian"),
@@ -79,11 +103,9 @@ def translate(s):
         ("पनीर", "paneer"),
         ("चिकन", "chicken"),
         ("एक", "one"),
-        ("दो", "two"),
-        ("तीन", "three"),
     ]:
         s = re.sub(r"(?<!\w)(?:" + pattern + r")(?!\w)", replacement, s)
-    return s.strip()
+    return re.sub(r"\bfor do\b", "for two", s).strip()
 
 
 def render(text, lang):

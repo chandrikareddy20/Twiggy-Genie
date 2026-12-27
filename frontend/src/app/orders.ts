@@ -1,4 +1,4 @@
-﻿import { Component, inject, Input, signal } from '@angular/core';
+import { Component, inject, Input, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { DatePipe } from '@angular/common';
 import { timer } from 'rxjs';
@@ -14,8 +14,11 @@ import { Quantity, DishCard } from './cards';
 export class Panel {
   @Input() mode = 'chat';
   b = inject(Basket);
+  ngOnInit() {
+    if (this.mode === 'confirm') this.b.invalidate();
+    this.b.update('/cart', undefined, false, this.mode === 'confirm');
+  }
   constructor() {
-    this.b.update();
     timer(0, 1000)
       .pipe(takeUntilDestroyed())
       .subscribe(() => {
@@ -52,7 +55,7 @@ export class Checkout {
         {{ o.createdAt | date: 'medium' }} · {{ o.address }}
         @for (l of o.items; track l.dish.id) {
           <div class="row">
-            {{ l.quantity }} × {{ l.dish.name }} · ₹{{ l.quantity * l.dish.price
+            {{ l.quantity }} × {{ l.dish.name }} ({{ l.dish.restaurant.name }}) · ₹{{ l.quantity * l.dish.price
             }}<button class="light" (click)="toggle(l.dish.id)">
               {{ liked(l.dish.id) ? '♥ Saved' : '♡ Favourite' }}
             </button>

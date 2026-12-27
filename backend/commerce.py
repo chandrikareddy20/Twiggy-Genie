@@ -138,13 +138,11 @@ def check_version(c, v):
 def materialize(items, p, history=False):
     lines = []
     issues = []
-    ids = set()
     for item in items:
         d = db.dishes.find_one({"id": item["dish_id"]})
         ensure(d, "Dish no longer available", 409)
         r = db.restaurants.find_one({"id": d["restaurant_id"]})
         ensure(r, "Restaurant unavailable", 409)
-        ids.add(r["id"])
         view = dish(d, r, p)
         if not history:
             issues.extend(view["warnings"])
@@ -154,10 +152,6 @@ def materialize(items, p, history=False):
                 issues.append("Invalid quantity")
         view["price"] = item["unit_price_paise"] / 100
         lines.append(dict(dish=view, quantity=item["quantity"]))
-    if len(ids) > 1:
-        issues.append(
-            "One restaurant per cart. Confirm by clearing the current cart first."
-        )
     return lines, issues
 
 
@@ -285,6 +279,10 @@ def reorder(b: Reorder, uid=Depends(current)) -> Cart:
     return edit(uid, b, "reorder")
 
 
+def vendors(lines):
+    return {line["dish"]["restaurant"]["id"]: line["dish"]["restaurant"]["name"] for line in lines}
+
+
 def arrival(lines):
     values = [l["dish"]["restaurant"]["eta"] for l in lines]
     return max(values) if values and None not in values else None
@@ -308,10 +306,10 @@ def preview(b: Review, uid=Depends(current)) -> Preview:
                 upsert=True,
             )
         lines = data["items"]
-        name = lines[0]["dish"]["restaurant"]["name"]
+        name = " + ".join(vendors(lines).values())
         minutes = arrival(lines)
         desc = [name, c["delivery_address"]] + [
-            f"{i['quantity']} × {i['dish']['name']} @ ₹{i['dish']['price']:.2f}"
+            f"{i['quantity']} × {i['dish']['name']} ({i['dish']['restaurant']['name']}) @ ₹{i['dish']['price']:.2f}"
             for i in lines
         ]
         desc.extend(
@@ -359,7 +357,7 @@ def order_view(o, p):
         status=status,
         cancellable=status in CANCEL,
         createdAt=o["created_at"],
-        restaurant=lines[0]["dish"]["restaurant"]["name"],
+        restaurant=" + ".join(vendors(lines).values()),
         items=lines,
         total=o["total_paise"] / 100,
         address=o["delivery_address"],
@@ -403,14 +401,19 @@ def place_order(b: Consent, uid=Depends(current)) -> Order | Challenge:
         t = now()
         doc = {k: v for k, v in c.items() if k != "_id"}
         doc.update(
-            restaurant_id=data["items"][0]["dish"]["restaurant"]["id"],
+            # Legacy orders require a primary restaurant. Store the full list with the estimate.
+            restaurant_id=next(iter(vendors(data["items"]))),
             status="PLACED",
             confirmation_ref=consumed["_id"],
             created_at=t,
             updated_at=t,
         )
         db.order_estimates.insert_one(
-            {"_id": consumed["_id"], "minutes": arrival(data["items"])}
+            {
+                "_id": consumed["_id"],
+                "minutes": arrival(data["items"]),
+                "restaurant_ids": list(vendors(data["items"])),
+            }
         )
         db.orders.insert_one(doc)
         db.groups.delete_one({"owner": uid})

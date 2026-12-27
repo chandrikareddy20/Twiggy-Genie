@@ -352,3 +352,27 @@ def test_group(c):
     consent.update(version=g["version"], confirmationId=preview["confirmationId"])
     assert ok(c.post("orders/confirm", headers=owner, json=consent))["total"] == 686
     assert c.get(path, headers=guest).status_code == 404
+
+
+def test_combined_checkout(c):
+    h = auth(c, 1000)
+    def post(path, **body):
+        return c.post(path, headers=h, json=body)
+
+    first = ok(post("cart/add", dishId="D0001"))
+    old = ok(post("orders/preview", version=first["version"]))
+    assert post("cart/add", dishId="D0618", maxTotal=500).status_code == 409
+    cart = ok(post("cart/add", dishId="D0618", version=first["version"]))
+    assert post("orders/confirm", confirmationId=old["confirmationId"],
+                version=first["version"], approved=True).status_code == 409
+    preview = ok(post("orders/preview", version=cart["version"]))
+    restaurants = {i["dish"]["restaurant"]["name"] for i in cart["items"]}
+    assert len(restaurants) == 2
+    assert all(name in preview["text"] for name in restaurants)
+    order = ok(post("orders/confirm", confirmationId=preview["confirmationId"],
+                    version=cart["version"], approved=True))
+    assert order["total"] == preview["total"] == cart["total"]
+    assert all(name in order["restaurant"] for name in restaurants)
+    assert len(order["items"]) == 2
+    assert not ok(c.get("cart", headers=h))["items"]
+    assert ok(post("orders/" + order["id"] + "/cancel"))["status"] == "CANCELLED"

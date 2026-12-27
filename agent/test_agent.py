@@ -364,3 +364,25 @@ def test_same_thread_cannot_approve_twice():
     c.send("yes")
     c.send("yes")
     assert c.mcp.count("place_order") == 1 and c.mcp.items
+
+def test_extended_local_language():
+    from language import translate
+    from planner import supplement
+
+    for message in ("दो समोसा दिखाओ", "do samosa dikhao", "show 2 samosa"):
+        plan = local(translate(message))
+        assert (plan.action, plan.quantity, plan.craving) == ("search", 2, "samosa")
+    text = translate("मिठाई २५० रुपये तक दिखाओ")
+    plan = supplement(text, local(text))
+    assert (plan.cuisine, plan.budget) == ("Desserts", 250)
+    assert translate("कार्ट दिखाओ") == "view cart"
+    assert local(translate("do not order pizza")).action == "clarify"
+
+
+def test_message_limits():
+    import pytest
+    from pydantic import ValidationError
+
+    app.Turn(message="अ" * app.MESSAGE_LIMIT, requestId=uuid4())
+    with pytest.raises(ValidationError):
+        app.Turn(message="x" * (app.MESSAGE_LIMIT + 1), requestId=uuid4())

@@ -11,15 +11,19 @@
         >Home</a
       >
       <a routerLink="/restaurants" routerLinkActive="active">Restaurants</a>
-      <a routerLink="/genie" routerLinkActive="active">✦ Ask Genie</a>
+      @if (!preview) {
+        <a routerLink="/genie" routerLinkActive="active">✦ Ask Genie</a>
+      }
       @if (a.token()) {
         <a routerLink="/group" routerLinkActive="active">Group</a>
-        <a routerLink="/orders" routerLinkActive="active">Orders</a>
+        <a routerLink="/orders" routerLinkActive="active">Order history</a>
       }
     </div>
     @if (a.token()) {
       <a routerLink="/settings">Settings</a
-      ><a class="btn" routerLink="/cart">Cart · {{ b.cart()?.items?.length || 0 }}</a>
+      ><a class="btn" routerLink="/cart">Cart · {{ itemCount }}</a>
+    } @else if (preview) {
+      <span class="badge">Menu preview</span>
     } @else {
       <a routerLink="/login">Log in</a><a class="btn" routerLink="/register">Sign up</a>
     }
@@ -31,12 +35,48 @@
   </div>
 }
 <main><router-outlet /></main>
+@if (a.token() && browsing && itemCount) {
+  @if (b.cart(); as cart) {
+    <div class="order-space">
+      <nav class="order-bar" aria-label="Current cart">
+        <a routerLink="/cart">
+          <svg
+            aria-hidden="true"
+            width="44"
+            height="44"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M5 7h14l1 13H4L5 7Z" />
+            <path d="M9 10V6a3 3 0 0 1 6 0v4" />
+          </svg>
+          <strong aria-live="polite"
+            >{{ itemCount }} {{ itemCount === 1 ? 'item' : 'items' }} · ₹{{ cart.total }}</strong
+          >
+          <span>View cart</span>
+        </a>
+        <button
+          [disabled]="b.busy()"
+          (click)="router.navigateByUrl(cart.errors.length ? '/cart' : '/confirm')"
+        >
+          {{ cart.errors.length ? 'Review cart' : 'Order now' }} →
+        </button>
+      </nav>
+    </div>
+  }
+}
 @if (!router.url.startsWith('/genie')) {
   <footer>
     <div class="wrap row">
-      <b>✦ Twiggy Genie</b><a routerLink="/restaurants">Explore food</a
-      ><a routerLink="/genie">Ask Genie</a><a routerLink="/settings">My account</a
-      ><small>© 2026 Twiggy Genie</small>
+      <b>✦ Twiggy Genie</b><a routerLink="/restaurants">Explore food</a>
+      @if (!preview) {
+        <a routerLink="/genie">Ask Genie</a><a routerLink="/settings">My account</a>
+      }
+      <small>© 2026 Twiggy Genie</small>
     </div>
   </footer>
 }

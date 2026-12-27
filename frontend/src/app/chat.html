@@ -44,6 +44,7 @@
           }
           @for (d of m.dishes; track d.id) {
             <div class="line">
+              <img class="dish-thumb" [src]="d.image" [alt]="d.name" loading="lazy" />
               <b>{{ d.name }} · ₹{{ d.price }}</b>
               <p>{{ d.restaurant.name }} · {{ d.spice }} · {{ d.vegType }}</p>
               <small>Declared allergens · {{ d.allergens.join(', ') || 'None declared' }}</small>
@@ -107,7 +108,9 @@
     @if (b.cart(); as c) {
       @for (line of c.items; track line.dish.id) {
         <div class="line">
-          {{ line.quantity }} × {{ line.dish.name }} · ₹{{ line.quantity * line.dish.price }}
+          {{ line.quantity }} × {{ line.dish.name }} ({{ line.dish.restaurant.name }}) · ₹{{
+            line.quantity * line.dish.price
+          }}
           <div class="row">
             <button
               [disabled]="running"
@@ -143,7 +146,7 @@
           <p class="warn">{{ e }}</p>
         }
         @if (!approval) {
-          <button [disabled]="running" (click)="send('Preview order')">Preview order</button>
+          <button [disabled]="running" (click)="send('Preview order')">Order now</button>
         }
       }
     }

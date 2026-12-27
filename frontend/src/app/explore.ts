@@ -1,3 +1,4 @@
+import { preview } from './preview';
 import { Component, inject } from '@angular/core';
 import { ActivatedRoute, RouterLink, Router } from '@angular/router';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
@@ -10,6 +11,7 @@ import { Subscription } from 'rxjs';
   templateUrl: 'explore.html',
 })
 export class Explore {
+  preview = preview;
   route = inject(ActivatedRoute);
   router = inject(Router);
   api = inject(Restaurants);
@@ -57,7 +59,9 @@ export class Explore {
   });
   restaurants: Restaurant[] = [];
   dishes: Dish[] = [];
-  previous: Dish[] = [];
+  get freshHome() {
+    return this.home && !Object.values(this.form.getRawValue()).some(Boolean);
+  }
   restaurant?: Restaurant;
   loading = true;
   failed = false;
@@ -96,16 +100,22 @@ export class Explore {
       });
     else
       this.sub = this.api
-        .search({ ...this.form.getRawValue(), view: this.path || 'featured' })
+        .search({
+          ...this.form.getRawValue(),
+          view: this.home ? 'dashboard' : this.path || 'featured',
+          ...(this.home ? { limit: this.freshHome ? '1' : '8' } : {}),
+        })
         .subscribe({
           next: (c) => {
             this.restaurants = c.restaurants;
-            this.dishes = c.dishes;
-            this.previous = c.previous;
+            this.dishes = this.freshHome ? [] : c.dishes;
             this.loading = false;
           },
           error,
         });
   }
-  keys = Object.keys(this.filters);
+  keys = Object.keys(this.filters).filter((k) => !preview || k !== 'maxEta');
+  constructor() {
+    if (preview) this.filters['sort'] = ['Rating', 'Lowest price'];
+  }
 }
